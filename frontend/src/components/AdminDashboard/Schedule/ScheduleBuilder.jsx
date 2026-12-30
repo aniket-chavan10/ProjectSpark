@@ -55,6 +55,7 @@ export default function ScheduleBuilder({ tournamentId, onSaved }) {
           gapMinutes: p.defaults.gapMinutes,
           restFriendly: p.defaults.restFriendly,
           overs: p.defaults.overs,
+          bowlingLimits: p.defaults.bowlingLimits || {},
         });
         if (p.fixtures) {
           setFixtures(p.fixtures);
@@ -90,6 +91,17 @@ export default function ScheduleBuilder({ tournamentId, onSaved }) {
     restFriendly: settings.restFriendly,
     minRestMinutes: 30,
     overs: Object.fromEntries(Object.entries(settings.overs).filter(([, v]) => Number(v) > 0)),
+    bowlingLimits: Object.fromEntries(
+      Object.entries(settings.bowlingLimits || {})
+        .filter(([, v]) => v && Number(v.maxOversPerBowler) > 0)
+        .map(([k, v]) => [
+          k,
+          {
+            maxOversPerBowler: Number(v.maxOversPerBowler),
+            maxBowlersAtMax: Number(v.maxOversPerBowler) > 1 && Number(v.maxBowlersAtMax) > 0 ? Number(v.maxBowlersAtMax) : null,
+          },
+        ])
+    ),
   });
 
   /* ------------------------------ auto-fill ------------------------------ */
@@ -134,6 +146,11 @@ export default function ScheduleBuilder({ tournamentId, onSaved }) {
   const onSlot = (matchNo, patch) => {
     touched.current = true;
     setSlots((prev) => ({ ...prev, [matchNo]: { ...prev[matchNo], ...patch } }));
+  };
+
+  const onBulkSlots = (nextSlots) => {
+    touched.current = true;
+    setSlots(nextSlots);
   };
 
   useEffect(() => {
@@ -250,19 +267,35 @@ export default function ScheduleBuilder({ tournamentId, onSaved }) {
       <GroupDraw groups={groups} onChange={setGroups} disabled={locked} />
 
       <section aria-labelledby="board-title" className="space-y-4">
-        <div>
-          <h2 id="board-title" className="text-lg font-bold text-slate-900">
-            3. Check the schedule
-          </h2>
-          <p className="text-sm text-slate-500">Open any match with Edit to change its day, time or overs. Clashes show up straight away.</p>
+        <div className="flex items-center gap-3">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0b1f3a] text-xs font-extrabold text-[#f0d17a]">
+            5
+          </span>
+          <div>
+            <h2 id="board-title" className="text-base font-bold text-[#0b1f3a] sm:text-lg">
+              Review & adjust schedule
+            </h2>
+            <p className="text-xs text-slate-500">Click Edit on any match to change its day, time, overs, or bowling rule. Clashes show immediately.</p>
+          </div>
         </div>
 
         {!fixtures ? (
-          <div className={`${card} p-8 text-center text-sm text-slate-500`}>Press “Auto-fill the schedule” above to lay out all the matches.</div>
+          <div className={`${card} p-8 text-center text-sm text-slate-500`}>Press “Auto-fill schedule” in Step 3 to lay out all matches.</div>
         ) : (
           <>
             <Problems errors={problems.errors} warnings={problems.warnings} onFocus={setFocus} />
-            <DayBoard days={plan.days} fixtures={fixtures} slots={slots} teamsOf={teamsOf} problems={[...problems.errors.map((p) => ({ ...p, level: "error" })), ...problems.warnings.map((p) => ({ ...p, level: "warning" }))]} onSlot={onSlot} readOnly={locked} focus={focus} />
+            <DayBoard
+              days={plan.days}
+              fixtures={fixtures}
+              slots={slots}
+              teamsOf={teamsOf}
+              problems={[...problems.errors.map((p) => ({ ...p, level: "error" })), ...problems.warnings.map((p) => ({ ...p, level: "warning" }))]}
+              onSlot={onSlot}
+              onBulkSlots={onBulkSlots}
+              scheduleSettings={settings}
+              readOnly={locked}
+              focus={focus}
+            />
           </>
         )}
       </section>
@@ -274,7 +307,7 @@ export default function ScheduleBuilder({ tournamentId, onSaved }) {
               <span className="font-semibold text-slate-900">{fixtures.length} matches</span> · {durationText(totalMinutes)} of play · {settings.days.length} {settings.days.length === 1 ? "day" : "days"} ({settings.days.map(dayLabel).join(", ")})
               {problems.errors.length > 0 && <span className="ml-2 font-semibold text-red-600">{problems.errors.length} to fix</span>}
             </p>
-            <button type="button" className={btn.primary} disabled={!canSave} onClick={save}>
+            <button type="button" className={btn.dark} disabled={!canSave} onClick={save}>
               {saving ? "Saving…" : plan.saved ? "Save changes" : "Save schedule"}
             </button>
           </div>

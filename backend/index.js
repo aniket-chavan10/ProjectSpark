@@ -41,6 +41,11 @@ io.on("connection", (socket) => {
     console.log(`Client ${socket.id} joined match ${matchNo}`);
   });
 
+  // Public pages join this room to hear when any match starts or finishes
+  socket.on("join_live_lobby", () => {
+    socket.join("live_lobby");
+  });
+
   socket.on("disconnect", () => {
     console.log("Client disconnected:", socket.id);
   });
@@ -117,6 +122,10 @@ app.use("/api/overlay", overlayRoute);
 const associationRoute = require("./routes/associationRoute");
 app.use("/api/association", associationRoute);
 
+// Dynamic Open Graph previews for WhatsApp / Facebook / Telegram / X link sharing
+const ogRoute = require("./routes/ogRoute");
+app.use("/", ogRoute);
+
 const { swaggerUi, specs } = require("./swaggerConfig");
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(specs));
 
@@ -131,10 +140,15 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: "Internal server error" });
 });
 
+const monthlyCardService = require("./services/monthlyCardService");
+const backupService = require("./services/backupService");
+
 // Start the server
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);
+  monthlyCardService.startAutoScheduler();
+  backupService.startAutoScheduler();
 });
 
 module.exports = { app, io };

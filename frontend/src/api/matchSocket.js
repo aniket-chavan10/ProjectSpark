@@ -33,3 +33,69 @@ export function watchMatch(matchId, { onScoreboard, onStatus, onOverlay } = {}) 
 
   return () => socket.disconnect();
 }
+
+// One shared socket connection for public listing pages so multiple live cards reuse a single WebSocket.
+let sharedSocket = null;
+let sharedRefCount = 0;
+
+function acquireSharedSocket() {
+  if (!sharedSocket) {
+    sharedSocket = io(apiOrigin(), { transports: ["websocket", "polling"], reconnection: true });
+  }
+  sharedRefCount += 1;
+  return sharedSocket;
+}
+
+function releaseSharedSocket() {
+  sharedRefCount = Math.max(0, sharedRefCount - 1);
+  if (sharedRefCount === 0 && sharedSocket) {
+    sharedSocket.disconnect();
+    sharedSocket = null;
+  }
+}
+
+/**
+ * Subscribe to live score updates for multiple matches + match start/finish notifications
+ * using a single shared Socket.IO connection per browser tab.
+ */
+export function watchLiveMatches(matchIds = [], { onScoreboard, onLiveChange, onStatus } = {}) {
+  const ids = [...new Set(matchIds.map((id) => Number(id)).filter(Boolean))];
+  const idSet = new Set(ids);
+  const socket = acquireSharedSocket();
+
+  const joinAll = () => {
+    socket.emit("join_live_lobby");
+    ids.forEach((id) => socket.emit("join_match", { matchNo: id }));
+  };
+
+  const handleConnect = () => {
+    joinAll();
+    if (onStatus) onStatus("connected");
+  };
+  const handleDisconnect = () => onStatus && onStatus("disconnected");
+  const handleScore = (data) => {
+    if (!data || !onScoreboard) return;
+    if (idSet.size === 0 || idSet.has(Number(data.matchId))) onScoreboard(data);
+  };
+  const handleInnings = (p) => {
+    if (p?.liveScoreData) handleScore(p.liveScoreData);
+  };
+  const handleLiveChange = (payload) => onLiveChange && onLiveChange(payload);
+
+  socket.on("connect", handleConnect);
+  socket.on("disconnect", handleDisconnect);
+  socket.on("scoreUpdate", handleScore);
+  socket.on("innings_switched", handleInnings);
+  socket.on("live_matches_changed", handleLiveChange);
+
+  if (socket.connected) joinAll();
+
+  return () => {
+    socket.off("connect", handleConnect);
+    socket.off("disconnect", handleDisconnect);
+    socket.off("scoreUpdate", handleScore);
+    socket.off("innings_switched", handleInnings);
+    socket.off("live_matches_changed", handleLiveChange);
+    releaseSharedSocket();
+  };
+}

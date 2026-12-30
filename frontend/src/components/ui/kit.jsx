@@ -1,6 +1,7 @@
 // The Spark UI kit: the few building blocks every screen is made from, so they all look like one product.
 // Icons are Lucide (react-icons/lu): drawn in one weight, they take the colour of the text around them.
 import { forwardRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { LuCircleAlert, LuCircleCheck, LuInfo, LuLoaderCircle, LuTriangleAlert, LuX } from "react-icons/lu";
 import { fileUrl, fileUrl as photoUrl } from "../../utils/files";
 import { teamCode, teamColor } from "../Scoring/scoreUtils";
@@ -261,23 +262,65 @@ export const Tabs = ({ tabs, value, onChange, className }) => (
 /* ----------------------------------- stepper ----------------------------------- */
 
 /** steps: [{ id, label }]  current: id  */
-export const Stepper = ({ steps, current, onSelect, className }) => {
+export const Stepper = ({ steps, current, onSelect, className, dark = false }) => {
   const at = steps.findIndex((s) => s.id === current);
   return (
-    <ol className={cx("flex items-center gap-2", className)} aria-label="Progress">
+    <ol className={cx("flex items-center gap-1 sm:gap-2", className)} aria-label="Progress">
       {steps.map((s, i) => {
         const done = i < at;
         const here = i === at;
         const clickable = onSelect && (done || here);
+        const circleCls = done
+          ? dark
+            ? "bg-[#d4af57] text-[#071529]"
+            : "bg-[#0b1f3a] text-[#f0d17a]"
+          : here
+            ? dark
+              ? "bg-white text-[#0b1f3a] ring-2 ring-[#d4af57]"
+              : "bg-[#0b1f3a] text-white ring-2 ring-[#d4af57] ring-offset-1"
+            : dark
+              ? "bg-white/10 text-slate-300 ring-1 ring-white/15"
+              : "bg-slate-100 text-slate-500 ring-1 ring-slate-200";
+        const labelCls = here
+          ? dark
+            ? "text-white font-bold"
+            : "text-[#0b1f3a] font-bold"
+          : done
+            ? dark
+              ? "text-slate-200 font-semibold"
+              : "text-slate-700 font-semibold"
+            : dark
+              ? "text-slate-400 font-medium"
+              : "text-slate-400 font-medium";
+        const lineCls = done
+          ? dark
+            ? "bg-[#d4af57]"
+            : "bg-[#0b1f3a]/50"
+          : dark
+            ? "bg-white/15"
+            : "bg-slate-200";
+
         return (
-          <li key={s.id} className="flex items-center gap-2" aria-current={here ? "step" : undefined}>
-            <button type="button" disabled={!clickable} onClick={() => clickable && onSelect(s.id)} className={cx("flex items-center gap-2.5 rounded-lg py-1 pr-2", clickable ? "cursor-pointer" : "cursor-default")}>
-              <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold", done ? "bg-spark-grad text-white" : here ? "bg-white text-ink-950 ring-4 ring-spark-500/30" : "bg-white/10 text-ink-300 ring-1 ring-white/15")}>
-                {done ? <LuCircleCheck className="h-4 w-4" aria-hidden="true" /> : i + 1}
+          <li key={s.id} className="flex shrink-0 items-center gap-1 sm:gap-2" aria-current={here ? "step" : undefined}>
+            <button
+              type="button"
+              disabled={!clickable}
+              onClick={() => clickable && onSelect(s.id)}
+              className={cx(
+                "flex items-center gap-2 rounded-lg px-1.5 py-1 transition",
+                clickable
+                  ? dark
+                    ? "cursor-pointer hover:bg-white/5"
+                    : "cursor-pointer hover:bg-slate-100"
+                  : "cursor-default"
+              )}
+            >
+              <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold transition", circleCls)}>
+                {done ? <LuCircleCheck className="h-3.5 w-3.5" aria-hidden="true" /> : i + 1}
               </span>
-              <span className={cx("hidden text-sm font-semibold sm:inline", here ? "text-white" : done ? "text-ink-200" : "text-ink-400")}>{s.label}</span>
+              <span className={cx("hidden whitespace-nowrap text-xs sm:inline sm:text-[13px]", labelCls)}>{s.label}</span>
             </button>
-            {i < steps.length - 1 && <span className={cx("h-px w-6 sm:w-10", done ? "bg-spark-500" : "bg-white/15")} aria-hidden="true" />}
+            {i < steps.length - 1 && <span className={cx("h-[1.5px] w-4 sm:w-8 rounded-full", lineCls)} aria-hidden="true" />}
           </li>
         );
       })}
@@ -295,26 +338,27 @@ export const Dialog = ({ title, subtitle, onClose, footer, children, width = "ma
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, locked]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-ink-950/65 backdrop-blur-sm animate-fade-in" onClick={locked ? undefined : onClose} />
-      <div className={cx("relative flex max-h-[92vh] w-full animate-pop-in flex-col overflow-hidden rounded-t-3xl bg-white shadow-pop sm:rounded-3xl", width)}>
-        <div className="relative flex items-start justify-between gap-4 border-b border-ink-100 px-6 py-4">
-          <span className="absolute inset-x-0 top-0 h-1 bg-spark-grad" aria-hidden="true" />
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-end justify-center pt-[max(0.75rem,env(safe-area-inset-top))] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="absolute inset-0 bg-[#061326]/75" onClick={locked ? undefined : onClose} />
+      <div className={cx("relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-pop sm:max-h-[90dvh] sm:rounded-2xl", width)}>
+        <div className="relative flex items-start justify-between gap-4 bg-[#0b1f3a] px-5 py-4 text-white sm:px-6">
+          <span className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#b8922f] via-[#f0d17a] to-[#b8922f]" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-lg font-extrabold text-ink-950">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-[13px] text-slate-500">{subtitle}</p>}
+            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-slate-300">{subtitle}</p>}
           </div>
           {onClose && !locked && (
-            <button type="button" onClick={onClose} className="-m-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+            <button type="button" onClick={onClose} className="-m-1.5 rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white" aria-label="Close">
               <LuX className="h-5 w-5" />
             </button>
           )}
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="border-t border-ink-100 bg-ink-50/60 px-6 py-3.5">{footer}</div>}
+        <div className="overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        {footer && <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

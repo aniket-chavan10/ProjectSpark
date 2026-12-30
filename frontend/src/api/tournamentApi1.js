@@ -34,26 +34,83 @@ const tournamentApi = {
     }
   },
 
-   // Change the name or venue of a tournament you host
-   async updateTournament(tournamentId, { name, venue }) {
-    const res = await axiosInstance.put(`/tournament/${tournamentId}`, { name, venue });
+   // Change the name, venue or banner of a tournament you host
+   async updateTournament(tournamentId, data) {
+    const config = data instanceof FormData ? { headers: { "Content-Type": "multipart/form-data" } } : undefined;
+    const res = await axiosInstance.put(`/tournament/${tournamentId}`, data, config);
+    return res.data;
+  },
+
+   // Tournament prizes & prize sponsors (editable anytime)
+   async getTournamentPrizes(tournamentId) {
+    const res = await axiosInstance.get(`/tournament/tournaments/${tournamentId}/prizes`);
+    return res.data?.prizes || [];
+  },
+
+   async saveTournamentPrizes(tournamentId, prizes) {
+    const res = await axiosInstance.put(`/tournament/tournaments/${tournamentId}/prizes`, { prizes });
+    return res.data?.prizes || [];
+  },
+
+   async uploadPrizeSponsorPhoto(tournamentId, file) {
+    const formData = new FormData();
+    formData.append("photo", file);
+    const res = await axiosInstance.post(
+      `/tournament/tournaments/${tournamentId}/prizes/upload-photo`,
+      formData,
+      { headers: { "Content-Type": "multipart/form-data" } }
+    );
+    return res.data?.path;
+  },
+
+   // Day-wise YouTube livestream links for a tournament
+   async getTournamentStreams(tournamentId) {
+    const res = await axiosInstance.get(`/tournament/tournaments/${tournamentId}/streams`);
+    return res.data?.streams || [];
+  },
+
+   async saveTournamentStreams(tournamentId, streams) {
+    const res = await axiosInstance.put(`/tournament/tournaments/${tournamentId}/streams`, { streams });
+    return res.data?.streams || [];
+  },
+
+   // Organizer-decided tournament awards (after all matches finish)
+   async getPendingAwards() {
+    const res = await axiosInstance.get("/tournament/pending-awards");
+    return res.data?.pending || [];
+  },
+
+   async getTournamentAwards(tournamentId) {
+    const res = await axiosInstance.get(`/tournament/tournaments/${tournamentId}/awards`);
+    return res.data;
+  },
+
+   async saveTournamentAwards(tournamentId, selections) {
+    const res = await axiosInstance.put(`/tournament/tournaments/${tournamentId}/awards`, selections);
+    return res.data;
+  },
+
+   // Per-match overs (before start) and bowling quota override (works for scheduled and live matches)
+   async updateMatchBowlingLimit(tournamentId, fixtureId, { overs, maxOversPerBowler, maxBowlersAtMax }) {
+    const payload = {
+      maxOversPerBowler: maxOversPerBowler === "" ? null : maxOversPerBowler,
+      maxBowlersAtMax: maxBowlersAtMax === "" ? null : maxBowlersAtMax,
+    };
+    if (overs !== undefined && overs !== null && overs !== "") {
+      payload.overs = Number(overs);
+    }
+    const res = await axiosInstance.put(`/tournament/tournaments/${tournamentId}/matches/${fixtureId}/bowling-limit`, payload);
     return res.data;
   },
 
    async getOpenTournaments() {
-    try {
-      const token = localStorage.getItem("authToken");
-      const response = await axiosInstance.get(`/admin/tournament/apply`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      console.log("Open Tournaments API Response:", response.data);
-      return response.data;
-    } catch (error) {
-      console.error("Error fetching open tournaments:", error.response || error.message);
-      return [];
-    }
+    const token = localStorage.getItem("authToken");
+    const response = await axiosInstance.get(`/admin/tournament/apply`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return response.data;
   },
 
    async applyForTournament({ tournament_id, team_id }) {

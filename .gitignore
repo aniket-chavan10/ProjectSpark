@@ -21,3 +21,6 @@ build/
 
 # Optional: If you have a dist folder for production builds
 dist/
+
+# Automated local backups (MySQL dumps + uploads snapshots)
+backend/backups/

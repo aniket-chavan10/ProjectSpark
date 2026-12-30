@@ -4,6 +4,7 @@ const db = require("../dbconfigure");
 const { addMasterAdmin } = require("../models/masteradminsModel");
 const { addTeam } = require("../models/teamsModel");
 const { addAdmin } = require("../models/adminsModel");
+const { changePassword } = require("../services/passwordService");
 
 // Controller: Register Master Admin
 const registerMasterAdmin = async (req, res) => {
@@ -127,8 +128,10 @@ const updateVillageStatus = async (req, res) => {
         const generatedPassword = `admin_${villageName.toLowerCase()}`;
         const hashedPassword = bcrypt.hashSync(generatedPassword, 10);
 
-        // Insert admin first
-        const adminResult = await addAdmin(adminName, email, hashedPassword, phone, teamName, connection);
+        // Insert admin first (flag for mandatory password change on first login)
+        const adminResult = await addAdmin(adminName, email, hashedPassword, phone, teamName, connection, {
+          mustChangePassword: true,
+        });
         const adminId = adminResult.insertId;
 
         // Now insert the team with the adminId
@@ -159,9 +162,24 @@ const updateVillageStatus = async (req, res) => {
 
 
 
+// Controller: Update the signed-in master admin's password
+const updateMasterAdminPassword = async (req, res) => {
+  try {
+    const out = await changePassword({
+      tableKey: "master_admins",
+      userId: req.masterAdmin && req.masterAdmin.id,
+      ...(req.body || {}),
+    });
+    res.status(200).json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || "Could not update password" });
+  }
+};
+
 module.exports = {
   registerMasterAdmin,
   loginMasterAdmin,
   getAllVillages,
   updateVillageStatus,
+  updateMasterAdminPassword,
 };

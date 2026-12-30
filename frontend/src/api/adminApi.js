@@ -57,6 +57,32 @@ const adminApi = {
     });
   },
 
+  // Update team cover / banner photo (e.g. team group photo)
+  updateTeamCover: (coverFile, token) => {
+    const formData = new FormData();
+    formData.append("cover", coverFile);
+
+    return axiosInstance.put("/admin/teams/cover", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  },
+
+  // Update team admin's own profile photo (shown on the public team page)
+  updateAdminPhoto: (photoFile, token) => {
+    const formData = new FormData();
+    formData.append("photo", photoFile);
+
+    return axiosInstance.put("/admin/profile/photo", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  },
+
   getPlayersByTeam: async () => {
     try {
       const token = localStorage.getItem("authToken"); // Retrieve the token

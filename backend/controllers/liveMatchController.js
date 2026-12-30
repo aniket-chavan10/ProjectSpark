@@ -182,6 +182,48 @@ exports.setNewBowler = async (req, res) => {
   }
 };
 
+exports.changeBatsman = async (req, res) => {
+  let conn;
+  try {
+    const { matchId, inningId, oldBatsmanId, newBatsmanId } = req.body;
+    await liveMatchService.changeCurrentBatsman({ matchId, inningId, oldBatsmanId, newBatsmanId });
+
+    conn = await dbPool.getConnection();
+    const liveScoreData = await liveScoreService.getLiveScoreboard(conn, matchId);
+
+    const io = req.app.get("socketio");
+    if (io) io.to(`match_${matchId}`).emit("scoreUpdate", liveScoreData);
+
+    res.status(200).json({ message: "Batter changed successfully", data: liveScoreData });
+  } catch (err) {
+    console.error("Error changing batter:", err.message);
+    res.status(err.status || 400).json({ error: err.message });
+  } finally {
+    if (conn) conn.release();
+  }
+};
+
+exports.changeBowler = async (req, res) => {
+  let conn;
+  try {
+    const { matchId, inningId, newBowlerId } = req.body;
+    await liveMatchService.changeCurrentBowler({ matchId, inningId, newBowlerId });
+
+    conn = await dbPool.getConnection();
+    const liveScoreData = await liveScoreService.getLiveScoreboard(conn, matchId);
+
+    const io = req.app.get("socketio");
+    if (io) io.to(`match_${matchId}`).emit("scoreUpdate", liveScoreData);
+
+    res.status(200).json({ message: "Bowler changed successfully", data: liveScoreData });
+  } catch (err) {
+    console.error("Error changing bowler:", err.message);
+    res.status(err.status || 400).json({ error: err.message });
+  } finally {
+    if (conn) conn.release();
+  }
+};
+
 exports.getMatchDetails = async (req, res) => {
   const matchId = req.params.matchId;
   if (!matchId) return res.status(400).json({ error: "Match ID required" });

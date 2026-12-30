@@ -1,49 +1,60 @@
 import { publicApi, fileUrl } from "../../api/sparkApi";
 import { useLoad } from "./ui";
 
-// Sponsors of the association. A title sponsor is shown large, gold and silver medium, partners as a small strip.
-// Nothing is shown at all when there are no sponsors for the place.
-
-const SIZE = { title: "h-20 sm:h-24", gold: "h-14 sm:h-16", silver: "h-11", partner: "h-9" };
-const TITLE = { title: "Title sponsor", gold: "Gold sponsors", silver: "Silver sponsors", partner: "Our partners" };
-
-function Logo({ s }) {
+// Image-only sponsors branding strip shown above the footer on every public page.
+// Handles logos/banners of ANY aspect ratio cleanly inside balanced uniform frames (zero text shown).
+function SponsorTile({ s }) {
   const url = fileUrl(s.logo);
-  const inner = url ? (
-    <img src={url} alt={s.name} className={`${SIZE[s.tier]} w-auto max-w-[11rem] object-contain`} />
-  ) : (
-    <span className={`inline-flex items-center rounded-lg border border-slate-200 bg-white px-4 font-bold text-slate-700 ${SIZE[s.tier]}`}>{s.name}</span>
+  if (!url) return null;
+
+  const isTitle = s.tier === "title";
+  const boxCls = isTitle
+    ? "flex h-20 w-44 items-center justify-center transition duration-200 hover:scale-[1.03] sm:h-24 sm:w-56"
+    : "flex h-16 w-32 items-center justify-center transition duration-200 hover:scale-[1.03] sm:h-20 sm:w-44";
+
+  const img = (
+    <img
+      src={url}
+      alt="Sponsor"
+      loading="lazy"
+      className="max-h-full max-w-full object-contain object-center"
+    />
   );
+
   return s.link ? (
-    <a href={s.link} target="_blank" rel="noopener noreferrer sponsored" title={s.tagline || s.name} className="inline-flex items-center opacity-90 transition hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
-      {inner}
+    <a
+      href={s.link}
+      target="_blank"
+      rel="noopener noreferrer sponsored"
+      className={boxCls}
+      aria-label={s.name || "Sponsor"}
+    >
+      {img}
     </a>
   ) : (
-    <span title={s.tagline || s.name} className="inline-flex items-center">
-      {inner}
-    </span>
+    <div className={boxCls}>{img}</div>
   );
 }
 
-export default function SponsorStrip({ placement, heading = true, className = "" }) {
+export default function SponsorStrip({ placement = "footer", className = "" }) {
   const { data } = useLoad(() => publicApi.sponsors(placement), [placement]);
-  if (!data || data.length === 0) return null;
-  const tiers = ["title", "gold", "silver", "partner"].map((t) => [t, data.filter((s) => s.tier === t)]).filter(([, list]) => list.length);
+  const withLogos = (data || []).filter((s) => Boolean(s.logo));
+  if (withLogos.length === 0) return null;
+
   return (
-    <section aria-label="Sponsors" className={`rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm ${className}`}>
-      {heading && <p className="mb-4 text-center text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">Proudly supported by</p>}
-      <div className="space-y-5">
-        {tiers.map(([tier, list]) => (
-          <div key={tier} className="text-center">
-            {tiers.length > 1 && <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-400">{TITLE[tier]}</p>}
-            <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
-              {list.map((s) => (
-                <Logo key={s.id} s={s} />
-              ))}
-            </div>
-            {tier === "title" && list[0].tagline && <p className="mt-2 text-sm text-slate-500">{list[0].tagline}</p>}
-          </div>
-        ))}
+    <section
+      aria-label="Sponsors"
+      className={`border-t border-slate-200 bg-white py-7 sm:py-8 ${className}`}
+    >
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10">
+        <p className="mb-5 text-center text-[10.5px] font-bold uppercase tracking-[0.22em] text-slate-400">
+          Our Sponsors
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-12">
+          {withLogos.map((s) => (
+            <SponsorTile key={s.id} s={s} />
+          ))}
+        </div>
       </div>
     </section>
   );

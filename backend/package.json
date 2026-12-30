@@ -10,7 +10,9 @@
     "db:setup": "node scripts/dbSetup.js",
     "db:fresh": "node scripts/dbFresh.js",
     "db:upgrade": "node scripts/dbUpgrade.js",
-    "db:check": "node scripts/dbCheck.js"
+    "db:check": "node scripts/dbCheck.js",
+    "monthly:sync": "node scripts/syncMonthlyCards.js",
+    "backup": "node scripts/backup.js"
   },
   "keywords": [],
   "author": "",

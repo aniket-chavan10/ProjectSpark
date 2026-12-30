@@ -3,6 +3,7 @@ const inningsModel = require("../models/inningsModel");
 const squadModel = require("../models/squadModel");
 const db = require("../dbconfigure");
 const { ScoringError } = require("./errors");
+const { checkBowlerEligibility } = require("./cricketRules/bowlingRules");
 
 exports.validateInitialPlayers = async ({ matchId, inningId, strikerId, nonStrikerId, bowlerId }) => {
   if (!matchId || !inningId || !strikerId || !nonStrikerId || !bowlerId) {
@@ -97,14 +98,27 @@ exports.validateNewBowler = async ({ matchId, inningId, newBowlerId }) => {
     throw new ScoringError("The same bowler cannot bowl two overs in a row");
   }
 
-  // Over quota: one fifth of the match overs, rounded up (5 overs -> 1 each, 20 -> 4 each)
-  const [[match]] = await db.execute(`SELECT total_overs FROM matches WHERE match_id = ? LIMIT 1`, [matchId]);
-  const maxOvers = Math.ceil(((match && match.total_overs) || 5) / 5);
-  const [[bowled]] = await db.execute(
-    `SELECT COUNT(*) AS balls FROM balls WHERE inning_id = ? AND bowler_id = ? AND legal_delivery = 1`,
-    [inningId, newBowlerId]
+  // Over quota (per-match / per-round rule, defaulting to Math.ceil(total_overs / 5))
+  const [[match]] = await db.execute(
+    `SELECT total_overs, max_overs_per_bowler, max_bowlers_at_max FROM matches WHERE match_id = ? LIMIT 1`,
+    [matchId]
   );
-  if (Number(bowled.balls) >= maxOvers * 6) {
-    throw new ScoringError(`This bowler has already bowled the maximum ${maxOvers} over(s)`);
+  const [bowledRows] = await db.execute(
+    `SELECT bowler_id, COUNT(*) AS balls FROM balls WHERE inning_id = ? AND legal_delivery = 1 GROUP BY bowler_id`,
+    [inningId]
+  );
+  let bowlerLegalBalls = 0;
+  const otherBowlersBalls = [];
+  for (const r of bowledRows) {
+    if (Number(r.bowler_id) === Number(newBowlerId)) bowlerLegalBalls = Number(r.balls) || 0;
+    else otherBowlersBalls.push(Number(r.balls) || 0);
   }
+  const reason = checkBowlerEligibility({
+    totalOvers: match && match.total_overs,
+    maxOversPerBowler: match && match.max_overs_per_bowler,
+    maxBowlersAtMax: match && match.max_bowlers_at_max,
+    bowlerLegalBalls,
+    otherBowlersBalls,
+  });
+  if (reason) throw new ScoringError(reason);
 };

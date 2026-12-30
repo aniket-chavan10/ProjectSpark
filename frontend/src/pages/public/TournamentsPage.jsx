@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { fileUrl, publicApi, shortDate } from "../../api/sparkApi";
+import { publicApi } from "../../api/sparkApi";
+import { TournamentCard } from "../../components/Public/TournamentCard";
 import { Empty, ErrorBox, Loading, PublicLayout, SearchBox, useDebounced, useLoad } from "../../components/Public/ui";
 
 export const STATUS = {
@@ -31,29 +31,7 @@ export default function TournamentsPage() {
       {data && data.length === 0 && <Empty>No tournament found.</Empty>}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {(data || []).map((t) => (
-          <Link key={t.id} to={`/tournaments/${t.id}`} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-emerald-400 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
-            <div className="h-28 bg-ink-800" style={t.banner ? { backgroundImage: `url(${fileUrl(t.banner)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined} />
-            <div className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">{t.name}</h2>
-                <StatusPill status={t.status} />
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                {shortDate(t.startDate)} – {shortDate(t.endDate)}
-                {t.venue ? ` · ${t.venue}` : ""}
-              </p>
-              {t.champion ? (
-                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  Champions <strong>{t.champion}</strong>
-                  {t.runnerUp ? <span className="text-amber-800"> · Runners-up {t.runnerUp}</span> : null}
-                </p>
-              ) : (
-                <p className="mt-3 text-sm text-slate-500">
-                  {t.teams} teams · {t.matchesPlayed} matches played
-                </p>
-              )}
-            </div>
-          </Link>
+          <TournamentCard key={t.id} t={t} />
         ))}
       </div>
     </PublicLayout>

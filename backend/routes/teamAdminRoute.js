@@ -15,6 +15,10 @@ router.post("/players", photo, controller.createPlayer);
 router.put("/players/:playerId", photo, controller.updatePlayer);
 router.delete("/players/:playerId", controller.removePlayer);
 
+// the team's own default squad (always editable, even before joining a tournament)
+router.get("/squad", controller.getTeamSquad);
+router.put("/squad", controller.saveTeamSquad);
+
 // tournaments the team is in, and its squad (playing XI + reserves) for each
 router.get("/tournaments", controller.myTournaments);
 router.get("/tournaments/:tournamentId/matches", controller.myMatches);
@@ -29,8 +33,15 @@ router.delete("/matches/:fixtureId/squad", controller.resetMatchSquad);
 // news for the team: notifications (match scheduled, results, winners ...), the association's announcements, its standing
 router.get("/notifications", controller.listNotifications);
 router.post("/notifications/read", controller.markNotificationsRead);
+router.delete("/notifications", controller.clearNotifications);
+router.delete("/notifications/:id", controller.deleteNotification);
 router.get("/announcements", controller.listAnnouncements);
+router.get("/monthly-spotlight", controller.monthlySpotlight);
+router.get("/achievements", controller.achievements);
 router.get("/overview", controller.overview);
+router.put("/profile", controller.updateProfile);
+router.put("/password", controller.updatePassword);
 router.get("/rankings", controller.rankings);
+router.get("/season-schedule", controller.seasonSchedule);
 
 module.exports = router;

@@ -1,272 +1,998 @@
-import React from "react";
-import { LuActivity, LuArrowRight, LuBan, LuCalendarClock, LuCalendarDays, LuCircleAlert, LuInbox, LuRadio, LuRepeat, LuTrophy, LuUserCog, LuUsers, LuUsersRound } from "react-icons/lu";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  LuActivity,
+  LuArrowRight,
+  LuAward,
+  LuBan,
+  LuCalendarClock,
+  LuCalendarDays,
+  LuCheck,
+  LuChevronRight,
+  LuCircleAlert,
+  LuExternalLink,
+  LuInbox,
+  LuMapPin,
+  LuRadio,
+  LuRepeat,
+  LuTrophy,
+  LuUserPlus,
+  LuUsers,
+  LuUsersRound,
+} from "react-icons/lu";
 import { associationApi, publicApi, shortDate } from "../../api/sparkApi";
-import { Alert, Badge, Button, Card, CardHeader, cx, EmptyState, Spinner, Stat } from "../ui/kit";
-import Hero, { HeroStat } from "../ui/Hero";
-import { ColumnChart, Meter } from "../ui/charts";
-import { FixtureCard, ResultCard, TeamLogo, useLoad } from "../Public/ui";
+import { Alert, Badge, Spinner, TeamLogo, cx } from "../ui/kit";
+import { shortTeamName } from "../Scoring/scoreUtils";
+import { PlayerPhoto, TeamName, useLoad } from "../Public/ui";
 
-const PODIUM = [
-  // [place, classes of the plinth, height]
-  { place: 2, plinth: "from-ink-300 to-ink-200", h: "h-20" },
-  { place: 1, plinth: "from-amber-400 to-amber-300", h: "h-28" },
-  { place: 3, plinth: "from-orange-400 to-orange-300", h: "h-14" },
-];
-
-/** The top three on a podium, the rest as rows. */
-function Ranking({ teams }) {
-  const top = teams.slice(0, 3);
-  const rest = teams.slice(3);
-  return (
-    <>
-      <div className="mt-5 grid grid-cols-3 items-end gap-3 px-5">
-        {PODIUM.map(({ place, plinth, h }) => {
-          const t = top[place - 1];
-          if (!t) return <div key={place} />;
-          return (
-            <div key={place} className="flex min-w-0 flex-col items-center text-center">
-              <TeamLogo team={{ id: t.teamId, name: t.name, logo: t.logo }} size={place === 1 ? 64 : 52} />
-              <p className="mt-2 w-full truncate text-sm font-bold text-ink-950">{t.name}</p>
-              <p className="tabular text-xs font-semibold text-ink-500">{t.points} pts</p>
-              <div className={cx("mt-2 flex w-full items-start justify-center rounded-t-2xl bg-gradient-to-b pt-2 font-display text-3xl font-extrabold text-white shadow-inner", plinth, h)}>{place}</div>
-            </div>
-          );
-        })}
-      </div>
-      {rest.length > 0 && (
-        <ol className="divide-y divide-ink-100 border-t border-ink-100">
-          {rest.map((t, i) => (
-            <li key={t.teamId} className="flex items-center gap-3 px-5 py-3">
-              <span className="tabular w-6 text-sm font-bold text-ink-400">{i + 4}</span>
-              <TeamLogo team={{ id: t.teamId, name: t.name, logo: t.logo }} size={34} />
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-950">{t.name}</span>
-              {t.titles > 0 && <Badge tone="amber">{t.titles} title{t.titles === 1 ? "" : "s"}</Badge>}
-              <span className="tabular w-16 text-right text-sm font-bold text-ink-950">
-                {t.points} <span className="text-xs font-medium text-ink-400">pts</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </>
-  );
-}
+const STAGE_META = {
+  live: { label: "Live", color: "#dc2626", dot: "bg-red-600" },
+  in_progress: { label: "In progress", color: "#dc2626", dot: "bg-red-600" },
+  allocated: { label: "Scheduled", color: "#0b1f3a", dot: "bg-[#0b1f3a]" },
+  setup_done: { label: "Ready", color: "#0284c7", dot: "bg-sky-600" },
+  open: { label: "Taking entries", color: "#d4af57", dot: "bg-[#d4af57]" },
+  pending: { label: "Being set up", color: "#94a3b8", dot: "bg-slate-400" },
+  completed: { label: "Finished", color: "#059669", dot: "bg-emerald-600" },
+  cancelled: { label: "Cancelled", color: "#cbd5e1", dot: "bg-slate-300" },
+  rejected: { label: "Rejected", color: "#f43f5e", dot: "bg-rose-500" },
+};
 
 const ALERT_STYLE = {
-  red: "border-red-200 bg-red-50 text-red-900",
-  amber: "border-amber-200 bg-amber-50 text-amber-900",
-  green: "border-green-200 bg-green-50 text-green-900",
-  slate: "border-ink-100 bg-ink-50 text-ink-800",
+  red: { row: "border-rose-200 bg-rose-50/70 text-rose-900 hover:bg-rose-50", icon: "bg-rose-100 text-rose-700" },
+  amber: { row: "border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-50", icon: "bg-amber-100 text-amber-700" },
+  green: { row: "border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-50", icon: "bg-emerald-100 text-emerald-700" },
+  slate: { row: "border-slate-200 bg-slate-50/70 text-slate-800 hover:bg-slate-100/80", icon: "bg-slate-200/80 text-slate-600" },
 };
 
 const KIND = {
-  request: { icon: LuInbox, tone: "bg-amber-100 text-amber-700" },
-  tournament: { icon: LuCalendarDays, tone: "bg-volt-100 text-volt-700" },
-  ban: { icon: LuBan, tone: "bg-red-100 text-red-700" },
-  result: { icon: LuTrophy, tone: "bg-spark-100 text-spark-700" },
-  replacement: { icon: LuRepeat, tone: "bg-indigo-100 text-indigo-700" },
+  request: { icon: LuInbox, tone: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/70" },
+  tournament: { icon: LuCalendarDays, tone: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200/70" },
+  ban: { icon: LuBan, tone: "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70" },
+  result: { icon: LuTrophy, tone: "bg-[#0b1f3a]/10 text-[#0b1f3a] ring-1 ring-inset ring-[#0b1f3a]/15" },
+  replacement: { icon: LuRepeat, tone: "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200/70" },
+};
+
+const clock12 = (t) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+  if (!m) return t || "";
+  const h = +m[1];
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
 };
 
 const ago = (iso) => {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (mins < 60) return `${Math.max(mins, 1)} min ago`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
-  if (mins < 60 * 24 * 7) return `${Math.round(mins / (60 * 24))} d ago`;
+  if (mins < 60) return `${Math.max(mins, 1)}m ago`;
+  if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`;
+  if (mins < 60 * 24 * 7) return `${Math.round(mins / (60 * 24))}d ago`;
   return shortDate(iso);
 };
 
-const STATUS_NAME = { pending: "Being set up", open: "Taking entries", setup_done: "Ready", allocated: "Scheduled", live: "Under way", completed: "Finished", cancelled: "Cancelled", rejected: "Rejected" };
+const niceMax = (v, min = 4) => {
+  if (v <= min) return min;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return ([1, 2, 4, 5, 10].find((k) => k * p >= v) || 10) * p;
+};
 
-// The association's home: the numbers, what is waiting for a decision, how the teams stand, what just happened.
+/* ----------------------------- Small Helpers ------------------------------ */
+
+function StatCell({ label, value, sub, accent, onClick }) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={cx(
+        "flex min-w-0 flex-col items-center justify-center px-2 py-3 text-center sm:py-3.5",
+        onClick && "transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"
+      )}
+    >
+      <span
+        className={cx(
+          "font-display text-2xl font-extrabold leading-none tracking-wide tabular-nums sm:text-[28px]",
+          accent ? "text-[#f0d17a]" : "text-white"
+        )}
+      >
+        {value}
+      </span>
+      <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300/80 sm:text-[10.5px]">
+        {label}
+      </span>
+      {sub && <span className="mt-0.5 truncate text-[10px] font-medium text-slate-400">{sub}</span>}
+    </Tag>
+  );
+}
+
+function SectionHeading({ title, subtitle, actionLabel, onAction }) {
+  return (
+    <div className="flex items-end justify-between gap-3 px-0.5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="h-4 w-[3px] shrink-0 rounded-full bg-[#d4af57]" aria-hidden="true" />
+        <div className="min-w-0">
+          <h2 className="font-display text-lg font-extrabold uppercase leading-none tracking-[0.04em] text-[#0b1f3a] sm:text-xl">
+            {title}
+          </h2>
+          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+        </div>
+      </div>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#0f3460] transition-colors hover:text-[#0b1f3a]"
+        >
+          {actionLabel}
+          <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ProgressBar({ label, value, max, note }) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="truncate font-semibold text-[#0b1f3a]">{label}</span>
+        <span className="shrink-0 font-bold text-slate-500 tabular-nums">{note}</span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
+        <div className="h-full rounded-full bg-gradient-to-r from-[#0b1f3a] to-[#d4af57] transition-all" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function QuietEmpty({ icon: Icon, title, body }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-8 text-center">
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <p className="mt-3 text-sm font-semibold text-slate-900">{title}</p>
+      {body && <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">{body}</p>}
+    </div>
+  );
+}
+
+/* ----------------------- Interactive Growth Trend Chart ------------------- */
+
+function TrendChart({ data = [], unit, accentColor = "#0b1f3a" }) {
+  const boxRef = useRef(null);
+  const [W, setW] = useState(560);
+  const [activeIdx, setActiveIdx] = useState(null);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return undefined;
+    const measure = () => el.clientWidth && setW(Math.max(260, Math.round(el.clientWidth)));
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const total = data.reduce((s, d) => s + (Number(d.value) || 0), 0);
+  const peak = data.reduce((best, d) => (Number(d.value) > Number(best.value) ? d : best), data[0] || { label: "—", value: 0 });
+  const lastIdx = Math.max(0, data.length - 1);
+  const curIdx = activeIdx != null && activeIdx < data.length ? activeIdx : lastIdx;
+  const current = data[curIdx] || { label: "—", value: 0 };
+  const prev = data.length >= 2 ? data[data.length - 2].value : 0;
+  const latest = data.length >= 1 ? data[data.length - 1].value : 0;
+  const delta = latest - prev;
+
+  const H = 190;
+  const PAD = { l: 32, r: 10, t: 22, b: 28 };
+  const plotW = W - PAD.l - PAD.r;
+  const plotH = H - PAD.t - PAD.b;
+  const max = niceMax(Math.max(0, ...data.map((d) => Number(d.value) || 0)), 4);
+  const ticks = [0, max / 2, max];
+  const band = plotW / Math.max(data.length, 1);
+  const barW = Math.min(34, Math.max(14, band * 0.52));
+  const yOf = (v) => PAD.t + plotH - (v / max) * plotH;
+
+  return (
+    <div className="space-y-3">
+      {/* Quick summary pills */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">6-mo total</p>
+          <p className="mt-0.5 font-display text-xl font-extrabold leading-none text-[#0b1f3a] tabular-nums">{total}</p>
+        </div>
+        <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Peak month</p>
+          <p className="mt-0.5 truncate text-xs font-extrabold leading-snug text-[#0b1f3a]">
+            {peak.value > 0 ? (
+              <>
+                <span className="font-display text-xl leading-none tabular-nums">{peak.value}</span>
+                <span className="ml-1 font-sans text-[10.5px] font-medium text-slate-500">{peak.label}</span>
+              </>
+            ) : (
+              <span className="font-display text-xl text-slate-400">—</span>
+            )}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">vs prev mo</p>
+          <p
+            className={cx(
+              "mt-0.5 font-display text-xl font-extrabold leading-none tabular-nums",
+              delta > 0 ? "text-emerald-700" : delta < 0 ? "text-rose-600" : "text-slate-600"
+            )}
+          >
+            {delta > 0 ? `+${delta}` : delta === 0 ? "0" : delta}
+          </p>
+        </div>
+      </div>
+
+      {/* SVG bars */}
+      <div ref={boxRef} className="relative w-full min-w-0">
+        <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block max-w-full select-none" role="img" aria-label={`${unit} over last 6 months`}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={PAD.l} x2={W - PAD.r} y1={yOf(t)} y2={yOf(t)} className="stroke-slate-100" strokeWidth="1" />
+              <text x={PAD.l - 7} y={yOf(t)} textAnchor="end" dominantBaseline="middle" className="fill-slate-400 font-medium" style={{ fontSize: 10.5 }}>
+                {Math.round(t)}
+              </text>
+            </g>
+          ))}
+
+          {data.map((d, i) => {
+            const val = Number(d.value) || 0;
+            const x = PAD.l + band * i + (band - barW) / 2;
+            const h = val > 0 ? Math.max(4, (val / max) * plotH) : 0;
+            const r = Math.min(5, h);
+            const isActive = i === curIdx;
+            const fill = isActive ? "#d4af57" : accentColor;
+
+            return (
+              <g
+                key={`${d.label}-${i}`}
+                onMouseEnter={() => setActiveIdx(i)}
+                onClick={() => setActiveIdx(i)}
+                onFocus={() => setActiveIdx(i)}
+                tabIndex={0}
+                role="button"
+                aria-label={`${d.label}: ${val} ${unit}`}
+                className="cursor-pointer outline-none"
+              >
+                <rect x={PAD.l + band * i} y={PAD.t - 6} width={band} height={plotH + PAD.b + 6} fill="transparent" />
+                {val > 0 && (
+                  <path
+                    d={`M${x},${PAD.t + plotH} V${PAD.t + plotH - h + r} Q${x},${PAD.t + plotH - h} ${x + r},${PAD.t + plotH - h} H${x + barW - r} Q${x + barW},${PAD.t + plotH - h} ${x + barW},${PAD.t + plotH - h + r} V${PAD.t + plotH} Z`}
+                    fill={fill}
+                    opacity={isActive ? 1 : 0.85}
+                  />
+                )}
+                {(val > 0 || isActive) && (
+                  <text
+                    x={x + barW / 2}
+                    y={PAD.t + plotH - h - 6}
+                    textAnchor="middle"
+                    fill={isActive ? "#0b1f3a" : "#64748b"}
+                    style={{ fontSize: 10.5, fontWeight: isActive ? 800 : 600 }}
+                  >
+                    {val}
+                  </text>
+                )}
+                <text
+                  x={x + barW / 2}
+                  y={H - 9}
+                  textAnchor="middle"
+                  fill={isActive ? "#0b1f3a" : "#64748b"}
+                  style={{ fontSize: 10.5, fontWeight: isActive ? 800 : 500 }}
+                >
+                  {d.label}
+                </text>
+              </g>
+            );
+          })}
+
+          <line x1={PAD.l} x2={W - PAD.r} y1={PAD.t + plotH} y2={PAD.t + plotH} className="stroke-slate-200" strokeWidth="1" />
+        </svg>
+
+        {total === 0 && (
+          <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 px-4 text-center text-xs font-medium text-slate-400">
+            No {unit} recorded in the last 6 months yet
+          </p>
+        )}
+      </div>
+
+      {/* Tap/hover readout */}
+      <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2 text-xs">
+        <span className="font-semibold text-slate-500">
+          Selected month: <strong className="text-[#0b1f3a]">{current.label}</strong>
+        </span>
+        <span className="font-extrabold text-[#0b1f3a] tabular-nums">
+          {current.value} {unit}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------- Tournament Stages Donut ----------------------- */
+
+function StageDonut({ items = [], total = 0 }) {
+  const size = 128;
+  const stroke = 14;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const denom = Math.max(total, 1);
+
+  const segments = useMemo(() => {
+    let offset = 0;
+    return items
+      .filter((s) => s.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .map((s) => {
+        const meta = STAGE_META[s.status] || { label: s.status, color: "#94a3b8", dot: "bg-slate-400" };
+        const len = (s.count / denom) * circ;
+        const seg = { ...s, ...meta, len, offset };
+        offset += len;
+        return seg;
+      });
+  }, [items, denom, circ]);
+
+  if (!segments.length) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+        <p className="text-sm font-semibold text-slate-700">No tournaments yet</p>
+        <p className="mt-1 text-xs text-slate-400">Plan your first event from the scheduler.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+      <div className="relative h-32 w-32 shrink-0">
+        <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90" aria-hidden="true">
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eef2f6" strokeWidth={stroke} />
+          {segments.map((seg) => (
+            <circle
+              key={seg.status}
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth={stroke}
+              strokeDasharray={`${seg.len} ${circ - seg.len}`}
+              strokeDashoffset={-seg.offset}
+            />
+          ))}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-display text-3xl font-extrabold leading-none text-[#0b1f3a] tabular-nums">{total}</span>
+          <span className="mt-0.5 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Total</span>
+        </div>
+      </div>
+
+      <ul className="w-full min-w-0 flex-1 space-y-2">
+        {segments.map((seg) => (
+          <li key={seg.status} className="flex items-center justify-between gap-2 text-xs">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={cx("h-2.5 w-2.5 shrink-0 rounded-full", seg.dot)} aria-hidden="true" />
+              <span className="truncate font-semibold text-slate-700">{seg.label}</span>
+            </span>
+            <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+              <strong className="font-extrabold text-[#0b1f3a]">{seg.count}</strong>
+              <span className="text-[10.5px] font-medium text-slate-400">{Math.round((seg.count / denom) * 100)}%</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* -------------------------- Association Leader Card ----------------------- */
+
+function LeaderCard({ title, icon: Icon, players = [], mode, onViewAll }) {
+  return (
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0b1f3a] text-[#f0d17a]">
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <h3 className="truncate text-sm font-bold text-[#0b1f3a]">{title}</h3>
+        </div>
+        <button type="button" onClick={onViewAll} className="shrink-0 text-[11px] font-bold text-[#0f3460] hover:underline">
+          All players
+        </button>
+      </div>
+
+      {players.length > 0 ? (
+        <ul className="divide-y divide-slate-100">
+          {players.slice(0, 5).map((p, idx) => (
+            <li key={p.playerId}>
+              <Link to={`/players/${p.playerId}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50">
+                <span
+                  className={cx(
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold tabular-nums",
+                    idx === 0 ? "bg-[#d4af57] text-[#071529]" : "bg-slate-100 text-slate-500"
+                  )}
+                >
+                  {idx + 1}
+                </span>
+                <PlayerPhoto player={{ name: p.name, photo: p.photo }} size={34} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-bold text-slate-900">{p.name}</p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {p.teamName ? shortTeamName(p.teamName) : "—"}
+                    {mode === "bat" && p.strikeRate != null ? ` · SR ${p.strikeRate}` : ""}
+                    {mode === "bowl" && p.economy != null ? ` · Econ ${p.economy}` : ""}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right tabular-nums">
+                  <span className="block text-base font-extrabold leading-none text-[#0b1f3a]">
+                    {mode === "bat" ? p.runs : p.wickets}
+                  </span>
+                  <span className="mt-0.5 block text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+                    {mode === "bat" ? "Runs" : "Wkts"}
+                  </span>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
+          <p className="text-xs font-semibold text-slate-600">No figures yet</p>
+          <p className="mt-0.5 text-[11px] text-slate-400">Leaders appear after the first match.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ----------------------------- Compact Match Cards ------------------------ */
+
+function CompactFixture({ f }) {
+  return (
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-[#0b1f3a]/[0.03] px-3.5 py-2 text-[11px]">
+        <span className="truncate font-bold text-[#0b1f3a]">
+          {f.tournament}
+          {f.stageLabel ? ` · ${f.stageLabel}` : ""}
+        </span>
+        <span className="shrink-0 font-bold text-[#a88128]">
+          {shortDate(f.date)}
+          {f.time ? ` · ${clock12(f.time)}` : ""}
+        </span>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 px-3.5 py-3.5">
+        {f.teams.map((t, i) => [
+          i === 1 && (
+            <span key="vs" className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              vs
+            </span>
+          ),
+          <div key={t.id} className="flex min-w-0 flex-col items-center gap-1 text-center">
+            <TeamLogo team={t} size={34} />
+            <TeamName name={t.name} compact className="w-full truncate text-[12px] font-bold text-slate-900" />
+          </div>,
+        ])}
+      </div>
+      {f.venue && (
+        <p className="flex items-center gap-1.5 border-t border-slate-100 px-3.5 py-1.5 text-[11px] text-slate-500">
+          <LuMapPin className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+          <span className="truncate">{f.venue}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CompactResult({ m }) {
+  const scoreOf = (id) => (m.innings || []).find((i) => Number(i.teamId) === Number(id));
+  return (
+    <Link
+      to={`/matches/${m.matchId}`}
+      className="group block min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-[#0b1f3a]/30 hover:shadow-md"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3.5 py-2 text-[11px]">
+        <span className="truncate font-semibold text-slate-600">
+          {m.tournament || "Match"}
+          {m.stageLabel ? ` · ${m.stageLabel}` : ""}
+        </span>
+        <span className="shrink-0 font-medium text-slate-400">{shortDate(m.date)}</span>
+      </div>
+      <div className="space-y-1.5 px-3.5 py-3">
+        {(m.teams || []).map((t) => {
+          const s = scoreOf(t.id);
+          const won = Number(m.winnerTeamId) === Number(t.id);
+          return (
+            <div key={t.id} className="flex items-center justify-between gap-2.5">
+              <span className="flex min-w-0 items-center gap-2">
+                <TeamLogo team={t} size={24} />
+                <TeamName name={t.name} compact className={cx("truncate text-[13px]", won ? "font-bold text-slate-900" : "font-medium text-slate-500")} />
+              </span>
+              <span className={cx("shrink-0 text-[13px] tabular-nums", won ? "font-extrabold text-[#0b1f3a]" : "font-semibold text-slate-400")}>
+                {s ? `${s.runs}/${s.wickets}` : "—"}
+                {s && <span className="ml-1 text-[10.5px] font-normal text-slate-400">({s.overs})</span>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/40 px-3.5 py-1.5">
+        <p className="truncate text-[11px] font-medium text-slate-600">{m.result || "Completed"}</p>
+        <LuChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-[#0b1f3a]" aria-hidden="true" />
+      </div>
+    </Link>
+  );
+}
+
+/* -------------------------------- Overview -------------------------------- */
+
 export default function Overview({ goTo }) {
+  const [trendTab, setTrendTab] = useState("matches"); // "matches" | "teams" | "tournaments"
   const { data, error, loading } = useLoad(() => publicApi.overview(), []);
   const { data: dash, error: dashError } = useLoad(() => associationApi.dashboard(), []);
 
   if (loading) return <Spinner />;
   if (error) return <Alert tone="error">{error}</Alert>;
+
   const c = dash ? dash.counts : null;
   const counts = data.counts;
+  const liveMatches = data.live || [];
+  const totalBanned = c ? c.bannedPlayers + c.bannedTeams : 0;
+
+  const trendConfig = {
+    matches: { label: "Matches", unit: "matches", data: dash?.trends?.matches || [], color: "#0b1f3a" },
+    teams: { label: "New teams", unit: "teams", data: dash?.trends?.teams || [], color: "#0f766e" },
+    tournaments: { label: "Tournaments", unit: "tournaments", data: dash?.trends?.tournaments || [], color: "#334155" },
+  };
+  const activeTrend = trendConfig[trendTab] || trendConfig.matches;
 
   return (
-    <div className="space-y-6">
-      <Hero
-        eyebrow="Association"
-        title="Control room"
-        subtitle="Teams, hosts, tournaments and results across the association, and what needs you next."
-        actions={
-          <>
-            <Button size="lg" onClick={() => goTo("tournamentManager")} iconRight={LuArrowRight}>
-              Plan a tournament
-            </Button>
-            <Button size="lg" variant="glass" onClick={() => goTo("schedules")} icon={LuCalendarDays}>
-              Season schedule
-            </Button>
-            {c && c.requests > 0 && (
-              <Button size="lg" variant="glass" onClick={() => goTo("teamRequests")} icon={LuInbox}>
-                {c.requests} request{c.requests === 1 ? "" : "s"} waiting
-              </Button>
-            )}
-          </>
-        }
-        aside={
-          <>
-            <HeroStat label="Teams" value={counts.teams} icon={LuUsersRound} onClick={() => goTo("all-teams")} />
-            <HeroStat label="Players" value={counts.players} icon={LuUsers} onClick={() => goTo("managePlayers")} />
-            <HeroStat label="Hosts" value={c ? c.hosts : "…"} icon={LuUserCog} onClick={() => goTo("hosts")} />
-            <HeroStat label="Matches played" value={counts.matches} icon={LuTrophy} onClick={() => goTo("results")} />
-          </>
-        }
-      />
-
-      {dashError && <Alert tone="warn">The dashboard figures could not be loaded ({dashError}). The rest of the page still works.</Alert>}
-
-      {dash && (
-        <>
-          {/* key numbers */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Tournaments" value={c.tournaments} hint={`${c.tournamentsDone} finished`} icon={LuCalendarDays} tone="blue" onClick={() => goTo("hosts")} />
-            <Stat label="Live now" value={c.matchesLive} hint={c.matchesLive ? "Matches being scored" : "No match is live"} icon={LuRadio} tone={c.matchesLive ? "red" : "slate"} onClick={() => goTo("results")} />
-            <Stat label="Waiting for approval" value={c.requests} hint="New team requests" icon={LuInbox} tone={c.requests ? "amber" : "slate"} onClick={() => goTo("teamRequests")} />
-            <Stat label="Banned" value={c.bannedPlayers + c.bannedTeams} hint={`${c.bannedTeams} team${c.bannedTeams === 1 ? "" : "s"}, ${c.bannedPlayers} player${c.bannedPlayers === 1 ? "" : "s"}`} icon={LuBan} tone={c.bannedPlayers + c.bannedTeams ? "red" : "slate"} onClick={() => goTo("bans")} />
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-12">
-            {/* needs attention + running tournaments */}
-            <div className="space-y-6 xl:col-span-5">
-              <Card>
-                <CardHeader title="Needs your attention" subtitle="Things to look at, most urgent first" icon={LuCircleAlert} />
-                {dash.alerts.length ? (
-                  <ul className="mt-4 space-y-2">
-                    {dash.alerts.map((a) => (
-                      <li key={a.text}>
-                        <button type="button" onClick={() => goTo(a.goTo)} className={cx("flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm font-semibold transition hover:brightness-95", ALERT_STYLE[a.tone] || ALERT_STYLE.slate)}>
-                          <span>{a.text}</span>
-                          <LuArrowRight className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="mt-4">
-                    <EmptyState icon={LuCircleAlert} title="All clear">Nothing needs a decision right now.</EmptyState>
-                  </div>
+    <div className="space-y-5">
+      {/* Royal Navy & Gold Association Command Header */}
+      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#0d2546] via-[#091b33] to-[#050f1e] text-white shadow-md">
+        <div className="relative p-4 sm:p-6">
+          <div
+            className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-[#d4af57]/10 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-[#d4af57]">
+                  Association Control Room
+                </span>
+                {liveMatches.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-600/90 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
+                    {liveMatches.length} live
+                  </span>
                 )}
-              </Card>
-
-              <Card>
-                <CardHeader title="Tournaments in the next 30 days" subtitle="Matches played so far" icon={LuCalendarDays} actions={<Button variant="ghost" size="sm" onClick={() => goTo("hosts")}>All hosts</Button>} />
-                {dash.running.length ? (
-                  <ul className="mt-4 space-y-4">
-                    {dash.running.map((t) => (
-                      <li key={t.id}>
-                        <Meter label={t.name || "Tournament"} value={t.matchesPlayed} max={t.matches} note={t.matches ? `${t.matchesPlayed} of ${t.matches} matches` : "No schedule yet"} />
-                        <p className="mt-1 text-xs text-ink-500">
-                          {t.host ? `${t.host} · ` : ""}
-                          {shortDate(t.startDate)} to {shortDate(t.endDate)}
-                          {t.venue ? ` · ${t.venue}` : ""}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="mt-4">
-                    <EmptyState icon={LuCalendarClock} title="Nothing in the next 30 days">Plan one from the season schedule.</EmptyState>
-                  </div>
-                )}
-              </Card>
-            </div>
-
-            {/* trends and activity */}
-            <div className="space-y-6 xl:col-span-7">
-              <div className="grid gap-6 md:grid-cols-2">
-                <Card>
-                  <CardHeader title="Matches played" subtitle="Last six months" icon={LuTrophy} />
-                  <ColumnChart className="mt-3" data={dash.trends.matches} unit="matches" />
-                </Card>
-                <Card>
-                  <CardHeader title="New teams" subtitle="Last six months" icon={LuUsersRound} />
-                  <ColumnChart className="mt-3" data={dash.trends.teams} unit="teams" />
-                </Card>
               </div>
+              <h2 className="mt-1 font-display text-2xl font-extrabold uppercase leading-tight tracking-wide text-white sm:text-3xl">
+                Spark Cricket Association
+              </h2>
+              <p className="mt-1 max-w-xl text-xs text-slate-300 sm:text-[13px]">
+                Monitor registrations, live tournaments, rankings, and recent activity across every club.
+              </p>
+            </div>
 
-              <Card>
-                <CardHeader title="Latest activity" subtitle="Across the association" icon={LuActivity} />
-                {dash.activity.length ? (
-                  <ol className="mt-3 divide-y divide-ink-100">
-                    {dash.activity.map((a, i) => {
-                      const K = KIND[a.kind] || KIND.tournament;
-                      return (
-                        <li key={i}>
-                          <button type="button" onClick={() => goTo(a.goTo)} className="flex w-full items-center gap-3 py-2.5 text-left transition hover:bg-ink-50/70">
-                            <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", K.tone)}>
-                              <K.icon className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-sm text-ink-900">{a.text}</span>
-                            {a.note && <Badge tone="slate">{a.note}</Badge>}
-                            <span className="shrink-0 text-xs font-semibold text-ink-400">{ago(a.at)}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : (
-                  <div className="mt-3">
-                    <EmptyState icon={LuActivity} title="Nothing yet">Activity shows up here as teams join and matches finish.</EmptyState>
-                  </div>
-                )}
-              </Card>
+            <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+              <button
+                type="button"
+                onClick={() => goTo("tournamentManager")}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#d4af57] px-4 text-[13px] font-extrabold text-[#071529] shadow-sm transition hover:bg-[#e1bf6c] sm:flex-initial"
+              >
+                <LuCalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Plan tournament
+              </button>
+              <button
+                type="button"
+                onClick={() => goTo("bulkEntry")}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-4 text-[13px] font-bold text-white ring-1 ring-inset ring-white/15 transition hover:bg-white/15 sm:flex-initial"
+              >
+                <LuUserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Bulk entry
+              </button>
+              <button
+                type="button"
+                onClick={() => goTo("schedules")}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3.5 text-[13px] font-bold text-white ring-1 ring-inset ring-white/15 transition hover:bg-white/15"
+              >
+                Schedule
+              </button>
+              <Link
+                to="/"
+                title="View public site"
+                aria-label="View public site"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-slate-200 ring-1 ring-inset ring-white/15 transition hover:bg-white/15 hover:text-white"
+              >
+                <LuExternalLink className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </div>
           </div>
+        </div>
 
-          {dash.tournamentsByStatus.length > 0 && (
-            <Card>
-              <CardHeader title="Tournaments by stage" subtitle="Where every tournament stands" icon={LuCalendarDays} />
-              <ul className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-                {dash.tournamentsByStatus.map((s) => (
-                  <li key={s.status}>
-                    <Meter label={STATUS_NAME[s.status] || s.status} value={s.count} max={c.tournaments} note={`${s.count}`} />
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </>
+        {/* Unified KPI strip */}
+        <div className="grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 bg-black/20 sm:grid-cols-5">
+          <StatCell label="Teams" value={counts.teams} onClick={() => goTo("all-teams")} />
+          <StatCell label="Players" value={counts.players} onClick={() => goTo("managePlayers")} />
+          <StatCell
+            label="Tournaments"
+            value={c ? c.tournaments : counts.tournaments}
+            sub={c ? `${c.tournamentsDone} done` : null}
+            onClick={() => goTo("hosts")}
+          />
+          <div className="hidden sm:block">
+            <StatCell label="Matches" value={counts.matches} sub={c && c.hosts ? `${c.hosts} hosts` : null} onClick={() => goTo("results")} />
+          </div>
+          <div className="hidden sm:block">
+            <StatCell
+              label="Requests"
+              value={c ? c.requests : "—"}
+              accent={Boolean(c && c.requests > 0)}
+              sub={totalBanned > 0 ? `${totalBanned} banned` : "Clear"}
+              onClick={() => goTo(c && c.requests > 0 ? "teamRequests" : "bans")}
+            />
+          </div>
+        </div>
+        <div className="h-[2px] bg-gradient-to-r from-[#d4af57] via-[#d4af57]/50 to-transparent" aria-hidden="true" />
+      </section>
+
+      {dashError && <Alert tone="warn">Dashboard analytics could not be loaded ({dashError}). Showing public overview data.</Alert>}
+
+      {/* Live match alert bar */}
+      {liveMatches.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 via-white to-red-50/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white shadow-sm">
+              <LuRadio className="h-4 w-4 animate-pulse" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">
+                {liveMatches.length} live match{liveMatches.length === 1 ? "" : "es"} right now
+              </p>
+              <p className="truncate text-sm font-bold text-slate-900">
+                {liveMatches[0].tournament || "Match"} · {(liveMatches[0].teams || []).map((t) => shortTeamName(t.name)).join(" vs ")}
+              </p>
+            </div>
+          </div>
+          <Link
+            to={`/matches/${liveMatches[0].matchId}`}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3.5 text-xs font-bold text-white transition hover:bg-red-700"
+          >
+            Watch live
+            <LuExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-12">
-        <Card className="lg:col-span-2 2xl:col-span-5" padded={false}>
-          <div className="px-5 pt-5">
-            <CardHeader title="Team ranking" subtitle="By association points" icon={LuTrophy} actions={<Button variant="ghost" size="sm" onClick={() => goTo("rankings")}>Points rules</Button>} />
+      {/* Row 1: Unified Growth Trend Chart + Tournament Stages Donut */}
+      {dash && (
+        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-12">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-7">
+            <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-extrabold uppercase leading-none tracking-[0.04em] text-[#0b1f3a]">
+                  Association growth
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">Last 6 months across all clubs</p>
+              </div>
+              <div className="inline-flex shrink-0 self-start rounded-xl bg-slate-100 p-1 sm:self-auto" role="tablist" aria-label="Trend metric">
+                {Object.entries(trendConfig).map(([key, cfg]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={trendTab === key}
+                    onClick={() => setTrendTab(key)}
+                    className={cx(
+                      "rounded-lg px-2.5 py-1 text-[11px] font-bold transition",
+                      trendTab === key ? "bg-[#0b1f3a] text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
+                    )}
+                  >
+                    {cfg.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <TrendChart data={activeTrend.data} unit={activeTrend.unit} accentColor={activeTrend.color} />
+          </section>
+
+          <section className="flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-5">
+            <div>
+              <div className="mb-4 flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-extrabold uppercase leading-none tracking-[0.04em] text-[#0b1f3a]">
+                    Tournament stages
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">Current status of every event</p>
+                </div>
+                <button type="button" onClick={() => goTo("hosts")} className="shrink-0 text-[11px] font-bold text-[#0f3460] hover:underline">
+                  All hosts
+                </button>
+              </div>
+              <StageDonut items={dash.tournamentsByStatus} total={c.tournaments} />
+            </div>
+
+            {/* Compact discipline & requests footer */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => goTo("teamRequests")}
+                className="flex items-center justify-between rounded-xl bg-amber-50/70 px-3 py-2 text-left ring-1 ring-inset ring-amber-200/70 transition hover:bg-amber-50"
+              >
+                <span className="text-[11px] font-bold text-amber-800">Pending</span>
+                <span className="font-display text-lg font-extrabold leading-none text-amber-900 tabular-nums">{c.requests}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => goTo("bans")}
+                className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-left ring-1 ring-inset ring-slate-200/80 transition hover:bg-slate-100"
+              >
+                <span className="text-[11px] font-bold text-slate-600">Active bans</span>
+                <span className={cx("font-display text-lg font-extrabold leading-none tabular-nums", totalBanned > 0 ? "text-rose-600" : "text-slate-700")}>
+                  {totalBanned}
+                </span>
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Row 2: Needs Attention + Running Tournaments (30 days) + Latest Activity */}
+      {dash && (
+        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-5">
+            {/* Needs attention */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/70">
+                    <LuCircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <h3 className="text-sm font-bold text-[#0b1f3a]">Needs attention</h3>
+                </div>
+                {dash.alerts.length > 0 && (
+                  <span className="rounded-full bg-[#0b1f3a] px-2 py-0.5 text-[10.5px] font-bold text-[#f0d17a] tabular-nums">
+                    {dash.alerts.length}
+                  </span>
+                )}
+              </div>
+              {dash.alerts.length ? (
+                <ul className="space-y-2 p-4">
+                  {dash.alerts.map((a) => {
+                    const st = ALERT_STYLE[a.tone] || ALERT_STYLE.slate;
+                    return (
+                      <li key={a.text}>
+                        <button
+                          type="button"
+                          onClick={() => goTo(a.goTo)}
+                          className={cx("flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition", st.row)}
+                        >
+                          <span>{a.text}</span>
+                          <LuChevronRight className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="flex items-center gap-3 px-4 py-5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                    <LuCheck className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">All clear</p>
+                    <p className="text-xs text-slate-500">Nothing needs a decision right now.</p>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Next 30 days */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0b1f3a] text-[#f0d17a]">
+                    <LuCalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <h3 className="text-sm font-bold text-[#0b1f3a]">Next 30 days</h3>
+                </div>
+                <button type="button" onClick={() => goTo("schedules")} className="text-[11px] font-bold text-[#0f3460] hover:underline">
+                  Schedule
+                </button>
+              </div>
+              {dash.running.length ? (
+                <ul className="space-y-4">
+                  {dash.running.map((t) => (
+                    <li key={t.id}>
+                      <ProgressBar
+                        label={t.name || "Tournament"}
+                        value={t.matchesPlayed}
+                        max={t.matches}
+                        note={t.matches ? `${t.matchesPlayed}/${t.matches} matches` : "No schedule"}
+                      />
+                      <p className="mt-1 truncate text-[11px] text-slate-500">
+                        {t.host ? `${t.host} · ` : ""}
+                        {shortDate(t.startDate)} – {shortDate(t.endDate)}
+                        {t.venue ? ` · ${t.venue}` : ""}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">
+                  No active or upcoming tournaments in the next 30 days.
+                </p>
+              )}
+            </section>
+          </div>
+
+          {/* Latest activity feed */}
+          <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0b1f3a]/10 text-[#0b1f3a]">
+                  <LuActivity className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0b1f3a]">Latest activity</h3>
+                  <p className="text-[11px] text-slate-400">Requests, tournaments, results & bans</p>
+                </div>
+              </div>
+            </div>
+            {dash.activity.length ? (
+              <ol className="divide-y divide-slate-100 px-2 sm:px-3">
+                {dash.activity.slice(0, 9).map((a, i) => {
+                  const K = KIND[a.kind] || KIND.tournament;
+                  return (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        onClick={() => goTo(a.goTo)}
+                        className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50"
+                      >
+                        <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", K.tone)}>
+                          <K.icon className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{a.text}</span>
+                        {a.note && <Badge tone="slate" className="hidden sm:inline-flex">{a.note}</Badge>}
+                        <span className="shrink-0 text-[11px] font-semibold text-slate-400 tabular-nums">{ago(a.at)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center py-12 text-center">
+                <p className="text-sm font-semibold text-slate-700">No activity yet</p>
+                <p className="mt-1 text-xs text-slate-400">Events appear here as teams join and matches finish.</p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Row 3: Top Teams + Top Batters + Top Bowlers */}
+      <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:col-span-2 xl:col-span-1">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#d4af57] text-[#071529]">
+                <LuTrophy className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <h3 className="text-sm font-bold text-[#0b1f3a]">Top teams</h3>
+            </div>
+            <button type="button" onClick={() => goTo("rankings")} className="shrink-0 text-[11px] font-bold text-[#0f3460] hover:underline">
+              Points rules
+            </button>
           </div>
           {data.topTeams.length ? (
-            <div className="pb-0">
-              <Ranking teams={data.topTeams} />
-            </div>
+            <ol className="divide-y divide-slate-100">
+              {data.topTeams.slice(0, 5).map((t, i) => {
+                const isFirst = i === 0;
+                return (
+                  <li key={t.teamId}>
+                    <button
+                      type="button"
+                      onClick={() => goTo("all-teams", t.teamId)}
+                      className={cx(
+                        "flex w-full items-center gap-3 px-4 py-3 text-left transition",
+                        isFirst
+                          ? "bg-gradient-to-r from-[#241707] via-[#14131c] to-[#0b0e18] text-white hover:brightness-110"
+                          : "hover:bg-slate-50"
+                      )}
+                    >
+                      <span
+                        className={cx(
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold tabular-nums",
+                          isFirst
+                            ? "bg-gradient-to-br from-amber-300 to-orange-500 text-amber-950"
+                            : i === 1
+                              ? "bg-slate-200 text-slate-800"
+                              : i === 2
+                                ? "bg-orange-200 text-orange-950"
+                                : "text-slate-400"
+                        )}
+                      >
+                        {i + 1}
+                      </span>
+                      <TeamLogo team={{ id: t.teamId, name: t.name, logo: t.logo }} size={isFirst ? 38 : 32} />
+                      <div className="min-w-0 flex-1">
+                        <p className={cx("truncate text-[13px] font-bold", isFirst ? "text-white" : "text-slate-900")}>
+                          {shortTeamName(t.name)}
+                        </p>
+                        <p className={cx("text-[11px]", isFirst ? "text-amber-200/75" : "text-slate-500")}>
+                          {t.won}/{t.played} won{t.titles > 0 ? ` · ${t.titles} title${t.titles === 1 ? "" : "s"}` : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-right tabular-nums">
+                        <strong className={cx("block text-base font-extrabold leading-none", isFirst ? "text-amber-300" : "text-[#0b1f3a]")}>
+                          {t.points}
+                        </strong>
+                        <span className={cx("mt-0.5 block text-[9.5px] font-bold uppercase tracking-wider", isFirst ? "text-amber-200/65" : "text-slate-400")}>
+                          pts
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           ) : (
-            <div className="p-5">
-              <EmptyState icon={LuTrophy} title="No ranking yet">Points appear once matches are completed.</EmptyState>
+            <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
+              <p className="text-xs font-semibold text-slate-600">No ranking yet</p>
+              <p className="mt-0.5 text-[11px] text-slate-400">Points appear once matches finish.</p>
             </div>
           )}
-        </Card>
-
-        <section className="space-y-3 2xl:col-span-4" aria-label="Coming up">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-ink-950">Coming up</h2>
-            <button type="button" onClick={() => goTo("schedules")} className="inline-flex items-center gap-1 text-sm font-bold text-spark-700 hover:underline">
-              Full schedule <LuArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          {data.upcoming.length ? data.upcoming.slice(0, 4).map((f) => <FixtureCard key={f.fixtureId} f={f} />) : <EmptyState icon={LuCalendarClock} title="Nothing scheduled" />}
         </section>
 
-        <section className="space-y-3 2xl:col-span-3" aria-label="Latest results">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-ink-950">Latest results</h2>
-            <button type="button" onClick={() => goTo("results")} className="inline-flex items-center gap-1 text-sm font-bold text-spark-700 hover:underline">
-              All <LuArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          {data.recentResults.length ? data.recentResults.slice(0, 4).map((m) => <ResultCard key={m.matchId} m={m} />) : <EmptyState icon={LuTrophy} title="No results yet" />}
+        <LeaderCard
+          title="Top batters"
+          icon={LuUsersRound}
+          players={data.topBatters || []}
+          mode="bat"
+          onViewAll={() => goTo("managePlayers")}
+        />
+
+        <LeaderCard
+          title="Top bowlers"
+          icon={LuAward}
+          players={data.topBowlers || []}
+          mode="bowl"
+          onViewAll={() => goTo("managePlayers")}
+        />
+      </div>
+
+      {/* Row 4: Coming Up & Latest Results */}
+      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
+        <section aria-label="Coming up" className="min-w-0 space-y-3">
+          <SectionHeading title="Coming up" actionLabel="Full schedule" onAction={() => goTo("schedules")} />
+          {data.upcoming.length ? (
+            <div className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {data.upcoming.slice(0, 4).map((f) => (
+                <CompactFixture key={f.fixtureId} f={f} />
+              ))}
+            </div>
+          ) : (
+            <QuietEmpty icon={LuCalendarClock} title="Nothing scheduled" body="Upcoming fixtures across the association show up here." />
+          )}
+        </section>
+
+        <section aria-label="Latest results" className="min-w-0 space-y-3">
+          <SectionHeading title="Latest results" actionLabel="All results" onAction={() => goTo("results")} />
+          {data.recentResults.length ? (
+            <div className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {data.recentResults.slice(0, 4).map((m) => (
+                <CompactResult key={m.matchId} m={m} />
+              ))}
+            </div>
+          ) : (
+            <QuietEmpty icon={LuTrophy} title="No results yet" body="Completed matches appear here automatically." />
+          )}
         </section>
       </div>
     </div>

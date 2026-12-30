@@ -25,8 +25,8 @@ const shape = (r) => ({
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && !Number.isNaN(Date.parse(s));
 
 function clean(input) {
-  const name = String(input.name || "").trim().replace(/\s+/g, " ");
-  if (name.length < 2 || name.length > 120) throw new ScoringError("Enter the sponsor's name");
+  const rawName = String(input.name || "").trim().replace(/\s+/g, " ");
+  const name = rawName ? rawName.slice(0, 120) : "Sponsor";
   let link = String(input.link || "").trim();
   if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
   if (link) {
@@ -37,9 +37,9 @@ function clean(input) {
     }
   }
   const tier = TIERS.includes(input.tier) ? input.tier : "partner";
-  const wanted = (Array.isArray(input.placements) ? input.placements : String(input.placements || "").split(",")).map((p) => String(p).trim());
+  const wanted = (Array.isArray(input.placements) ? input.placements : String(input.placements || "").split(",")).map((p) => String(p).trim()).filter(Boolean);
   const placements = PLACEMENTS.filter((p) => wanted.includes(p));
-  if (!placements.length) throw new ScoringError("Choose where the sponsor is shown");
+  const finalPlacements = placements.length ? placements : ["footer"];
   const startsOn = input.startsOn || null;
   const endsOn = input.endsOn || null;
   if ((startsOn && !isDate(startsOn)) || (endsOn && !isDate(endsOn))) throw new ScoringError("A date is not valid");
@@ -47,7 +47,7 @@ function clean(input) {
   const order = Number.isInteger(Number(input.order)) ? Number(input.order) : 0;
   return {
     name, link: link || null, tagline: String(input.tagline || "").trim().slice(0, 160) || null,
-    tier, placements: placements.join(","), startsOn, endsOn, order, active: input.active === false || input.active === "false" || input.active === "0" ? 0 : 1,
+    tier, placements: finalPlacements.join(","), startsOn, endsOn, order, active: input.active === false || input.active === "false" || input.active === "0" ? 0 : 1,
   };
 }
 

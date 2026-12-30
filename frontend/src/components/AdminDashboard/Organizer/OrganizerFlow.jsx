@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { LuArrowLeft, LuCalendarDays, LuMapPin, LuPencilRuler, LuPlay, LuRadio, LuRepeat } from "react-icons/lu";
+import { LuArrowLeft, LuAward, LuCalendarDays, LuMapPin, LuPencilRuler, LuPlay, LuRadio, LuRepeat, LuTv } from "react-icons/lu";
 import TournamentList from "./TournamentList";
 import TeamsStep from "./TeamsStep";
 import GroupsStep from "./GroupsStep";
 import ReplaceTeamDialog from "./ReplaceTeamDialog";
+import BowlingLimitDialog from "./BowlingLimitDialog";
+import PlayerOfMatchModal from "./PlayerOfMatchModal";
+import StreamLinksDialog, { findStreamForDate, formatShortDate, toDateInput, todayIso } from "./StreamLinksDialog";
 import ScheduleBuilder from "../Schedule/ScheduleBuilder";
 import ScheduleView from "../Schedule/ScheduleView";
 import Standings from "../Schedule/Standings";
 import api from "../../../api/tournamentApi1";
-import { Alert, Badge, Button, Card, Spinner, Stepper } from "../../ui/kit";
+import { Alert, Badge, Button, Spinner, Stepper } from "../../ui/kit";
+import { btn } from "../../ui/classes";
 
 const STEPS = [
   { id: 1, label: "Tournaments" },
@@ -48,10 +52,17 @@ export default function OrganizerFlow({ initial = null, onConsumed }) {
   const [scheduledMatches, setScheduledMatches] = useState([]);
   const [error, setError] = useState("");
   const [replacing, setReplacing] = useState(null); // null | { team } : the "replace a team" dialog
+  const [bowlingFor, setBowlingFor] = useState(null); // null | match object
+  const [potmFor, setPotmFor] = useState(null); // null | completed match object
+  const [streams, setStreams] = useState([]);
+  const [streamsLoaded, setStreamsLoaded] = useState(false);
+  const [showStreams, setShowStreams] = useState(false);
+  const [streamPrompt, setStreamPrompt] = useState(null); // null | { date, match }
   const [notice, setNotice] = useState("");
 
   const selected = useMemo(() => tournaments.find((t) => String(t.tournament_id || t.id) === String(selectedTournamentId)), [tournaments, selectedTournamentId]);
   const started = !!Number(progress?.matches_started);
+  const hostLocked = !!selected?.is_locked;
 
   // Furthest step that makes sense for this tournament
   const reachable = useMemo(() => {
@@ -126,12 +137,30 @@ export default function OrganizerFlow({ initial = null, onConsumed }) {
     setLoading(false);
   };
 
+  const fetchStreams = async (tournamentId) => {
+    const id = tournamentId || selectedTournamentId;
+    if (!id) return [];
+    try {
+      const list = await api.getTournamentStreams(id);
+      setStreams(Array.isArray(list) ? list : []);
+      setStreamsLoaded(true);
+      return Array.isArray(list) ? list : [];
+    } catch {
+      setStreams([]);
+      setStreamsLoaded(true);
+      return [];
+    }
+  };
+
   useEffect(() => {
     fetchTournaments();
   }, []);
 
   useEffect(() => {
-    if (step === 5 && selectedTournamentId) fetchScheduledMatches();
+    if (step === 5 && selectedTournamentId) {
+      fetchScheduledMatches();
+      fetchStreams(selectedTournamentId);
+    }
   }, [step, selectedTournamentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ------------------------------ actions ------------------------------ */
@@ -194,26 +223,111 @@ export default function OrganizerFlow({ initial = null, onConsumed }) {
     setStep(5);
   };
 
-  // The match opens in its own tab: squads, toss, then the scoring console
-  const openMatch = async (match) => {
+  // The match opens in its own tab: squads, toss, then the scoring console.
+  // Require a YouTube live link for that match's day before allowing the organizer to start it.
+  const launchMatchTab = async (match) => {
     window.open(`/match/${match.id}`, "_blank");
     if (match.status === "scheduled") await updateProgressStep("matches_started");
   };
 
+  const openMatch = async (match) => {
+    if (match.status === "scheduled") {
+      const matchDate = toDateInput(match.match_date_str || match.match_date) || todayIso();
+      const currentStreams = streamsLoaded ? streams : await fetchStreams(selectedTournamentId);
+      if (!findStreamForDate(currentStreams, matchDate)) {
+        setStreamPrompt({ date: matchDate, match });
+        setShowStreams(true);
+        return;
+      }
+    }
+    await launchMatchTab(match);
+  };
+
+  const nextScheduledMissingStream = useMemo(() => {
+    if (!streamsLoaded) return null;
+    const today = todayIso();
+    const upcoming = scheduledMatches.filter((m) => m.status === "scheduled" && m.team1_id && m.team2_id);
+    const todayMatch = upcoming.find((m) => toDateInput(m.match_date_str || m.match_date) === today);
+    const target = todayMatch || upcoming[0];
+    if (!target) return null;
+    const d = toDateInput(target.match_date_str || target.match_date) || today;
+    return findStreamForDate(streams, d) ? null : { date: d, match: target };
+  }, [scheduledMatches, streams, streamsLoaded]);
+
+  const bowlingBtn = (match) => {
+    if (hostLocked || match.status === "completed") return null;
+    const custom = match.max_overs_per_bowler != null;
+    const text = custom
+      ? match.max_bowlers_at_max
+        ? `${match.max_overs_per_bowler}ov×${match.max_bowlers_at_max}`
+        : `Max ${match.max_overs_per_bowler}ov`
+      : "Rule";
+    return (
+      <button
+        type="button"
+        title={match.status === "scheduled" ? "Set overs and bowling rule for this match" : "Set bowling limit for this match"}
+        onClick={() => setBowlingFor(match)}
+        className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#0b1f3a]/35 hover:bg-slate-50 hover:text-[#0b1f3a]"
+      >
+        {text}
+      </button>
+    );
+  };
+
   const startAction = (match) =>
     match.status === "scheduled" && match.team1_id && match.team2_id ? (
-      <Button size="sm" icon={LuPlay} onClick={() => openMatch(match)}>
-        Start
-      </Button>
+      <div className="flex items-center gap-1.5">
+        {bowlingBtn(match)}
+        <button
+          type="button"
+          onClick={() => openMatch(match)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b1f3a] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#132f57]"
+        >
+          <LuPlay className="h-3 w-3 fill-current text-[#f0d17a]" aria-hidden="true" />
+          Start
+        </button>
+      </div>
     ) : match.status === "completed" ? (
-      <Button size="sm" variant="secondary" onClick={() => openMatch(match)} title="Open the match">
-        {match.winner_team_name ? `${match.winner_team_name} won` : "Tied"}
-      </Button>
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {match.match_id && !hostLocked && (
+          <button
+            type="button"
+            title={match.potm_name ? `Player of the Match: ${match.potm_name} (click to change)` : "Select Player of the Match"}
+            onClick={() => setPotmFor(match)}
+            className={`inline-flex h-8 max-w-[140px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition ${
+              match.potm_name
+                ? "border-[#d4af57]/50 bg-amber-50/70 text-[#7c5c12] hover:bg-amber-100/70"
+                : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+            }`}
+          >
+            <LuAward className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{match.potm_name || "POTM"}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => openMatch(match)}
+          title="Open the match"
+          className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+        >
+          {match.winner_team_name ? `${match.winner_team_name} won` : "Tied"}
+        </button>
+      </div>
     ) : match.status === "live" ? (
-      <Button size="sm" variant="danger" icon={LuRadio} onClick={() => openMatch(match)}>
-        Live · Score
-      </Button>
-    ) : null;
+      <div className="flex items-center gap-1.5">
+        {bowlingBtn(match)}
+        <button
+          type="button"
+          onClick={() => openMatch(match)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-red-700"
+        >
+          <LuRadio className="h-3.5 w-3.5" aria-hidden="true" />
+          Live · Score
+        </button>
+      </div>
+    ) : (
+      bowlingBtn(match)
+    );
 
   const counts = useMemo(() => {
     const c = { scheduled: 0, live: 0, completed: 0 };
@@ -230,42 +344,90 @@ export default function OrganizerFlow({ initial = null, onConsumed }) {
   return (
     <div className="space-y-6">
       {selected && step > 1 && (
-        <Card className="!p-4 sm:!p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0">
-              <button type="button" onClick={() => setStep(1)} className="mb-1 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
-                <LuArrowLeft className="h-3.5 w-3.5" /> All tournaments
-              </button>
-              <h2 className="truncate text-xl font-bold text-slate-900">{selected.name || "Your tournament"}</h2>
-              <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
-                <span className="inline-flex items-center gap-1.5">
-                  <LuCalendarDays className="h-4 w-4" aria-hidden="true" /> {formatRange(selected.start_date, selected.end_date)}
-                </span>
-                {selected.venue && (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_4px_rgba(11,31,58,0.05)]">
+          {/* Sleek royal navy top band */}
+          <div className="bg-gradient-to-r from-[#0b1f3a] via-[#10294d] to-[#0b1f3a] px-4 py-4 text-white sm:px-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="mb-1.5 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#f0d17a] transition hover:text-white"
+                >
+                  <LuArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> All tournaments
+                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="truncate font-display text-2xl font-bold uppercase tracking-wide text-white sm:text-[28px]">
+                    {selected.name || "Your tournament"}
+                  </h2>
+                  {hostLocked ? (
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300 ring-1 ring-white/15">
+                      Locked
+                    </span>
+                  ) : started ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                      <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+                      Matches live
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-[#d4af57]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#f0d17a] ring-1 ring-[#d4af57]/40">
+                      Set-up
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-300">
                   <span className="inline-flex items-center gap-1.5">
-                    <LuMapPin className="h-4 w-4" aria-hidden="true" /> {selected.venue}
+                    <LuCalendarDays className="h-3.5 w-3.5 text-[#f0d17a]" aria-hidden="true" />
+                    {formatRange(selected.start_date, selected.end_date)}
                   </span>
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="secondary" icon={LuRepeat} onClick={() => setReplacing({ team: null })}>
-                Replace a team
-              </Button>
-              {started ? <Badge tone="red" dot="live">Matches under way</Badge> : <Badge tone="slate">Set-up</Badge>}
+                  {selected.venue && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <LuMapPin className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                      {selected.venue}
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowStreams(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white transition hover:bg-white/20"
+                >
+                  <LuTv className="h-3.5 w-3.5 text-[#f0d17a]" aria-hidden="true" />
+                  YouTube links
+                </button>
+                <button
+                  type="button"
+                  disabled={hostLocked}
+                  onClick={() => setReplacing({ team: null })}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <LuRepeat className="h-3.5 w-3.5 text-[#f0d17a]" aria-hidden="true" />
+                  Replace team
+                </button>
+              </div>
             </div>
           </div>
-          <div className="mt-4 overflow-x-auto border-t border-slate-100 pt-4">
+
+          {/* Crisp light-mode Stepper bar */}
+          <div className="overflow-x-auto bg-white px-4 py-2.5 sm:px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <Stepper steps={STEPS} current={step} onSelect={(id) => id <= reachable && setStep(id)} />
           </div>
-        </Card>
+        </section>
       )}
 
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">{subtitle}</p>
+        <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-[#0b1f3a] sm:text-3xl">{title}</h1>
+        <p className="mt-0.5 max-w-2xl text-sm text-slate-500">{subtitle}</p>
       </div>
 
+      {hostLocked && step > 1 && (
+        <Alert tone="warn" title="Read-only tournament">
+          This tournament is more than 2 days past its reserved dates, so changes are disabled.
+        </Alert>
+      )}
       {error && (
         <Alert tone="error" onClose={() => setError("")}>
           {error}
@@ -282,22 +444,46 @@ export default function OrganizerFlow({ initial = null, onConsumed }) {
 
       {step === 2 && <TeamsStep teams={appliedTeams} onContinue={goToGroups} onReplace={(team) => setReplacing({ team })} />}
 
-      {step === 3 && <GroupsStep teams={appliedTeams} locked={started} onSave={saveGroups} onContinue={() => setStep(4)} />}
+      {step === 3 && <GroupsStep teams={appliedTeams} locked={started || hostLocked} onSave={saveGroups} onContinue={() => setStep(4)} />}
 
       {step === 4 && selectedTournamentId && <ScheduleBuilder tournamentId={selectedTournamentId} onSaved={onScheduleSaved} />}
 
       {step === 5 && (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {nextScheduledMissingStream && !hostLocked && (
+            <Alert tone="warn" title={`YouTube live link missing for ${formatShortDate(nextScheduledMissingStream.date)}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>Add this day&apos;s YouTube live link before starting matches so fans can watch live.</span>
+                <Button
+                  size="sm"
+                  icon={LuTv}
+                  onClick={() => {
+                    setStreamPrompt({ date: nextScheduledMissingStream.date, match: null });
+                    setShowStreams(true);
+                  }}
+                >
+                  Add YouTube link
+                </Button>
+              </div>
+            </Alert>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(11,31,58,0.03)]">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="slate">{scheduledMatches.length} matches</Badge>
               {counts.live > 0 && <Badge tone="red" dot="live">{counts.live} live</Badge>}
               <Badge tone="green">{counts.completed} played</Badge>
               <Badge tone="amber">{counts.scheduled} to play</Badge>
             </div>
-            <Button variant="secondary" icon={LuPencilRuler} disabled={started} title={started ? "Matches have started" : undefined} onClick={() => setStep(4)}>
-              Change the schedule
-            </Button>
+            <button
+              type="button"
+              disabled={started || hostLocked}
+              title={hostLocked ? "Tournament is locked" : started ? "Matches have started" : undefined}
+              onClick={() => setStep(4)}
+              className={`${btn.secondary} py-2 text-xs`}
+            >
+              <LuPencilRuler className="h-3.5 w-3.5" aria-hidden="true" />
+              Change schedule
+            </button>
           </div>
           <Standings tournamentId={selectedTournamentId} matches={scheduledMatches} />
           <ScheduleView matches={scheduledMatches} renderAction={startAction} />
@@ -306,6 +492,67 @@ export default function OrganizerFlow({ initial = null, onConsumed }) {
 
       {replacing && selectedTournamentId && (
         <ReplaceTeamDialog tournamentId={selectedTournamentId} teams={appliedTeams} outTeam={replacing.team} onClose={() => setReplacing(null)} onDone={onTeamReplaced} />
+      )}
+
+      {bowlingFor && selectedTournamentId && (
+        <BowlingLimitDialog
+          tournamentId={selectedTournamentId}
+          match={bowlingFor}
+          onClose={() => setBowlingFor(null)}
+          onSaved={async (res) => {
+            setNotice(
+              res?.overs
+                ? `Match ${bowlingFor.match_no} updated (${res.overs} overs).`
+                : `Match settings updated for Match ${bowlingFor.match_no}.`
+            );
+            await fetchScheduledMatches();
+          }}
+        />
+      )}
+
+      {potmFor && potmFor.match_id && (
+        <PlayerOfMatchModal
+          matchId={potmFor.match_id}
+          title={`${potmFor.team1_name} vs ${potmFor.team2_name}`}
+          onClose={() => setPotmFor(null)}
+          onSaved={async (picked) => {
+            setNotice(
+              picked
+                ? `Player of the Match saved: ${picked.name}.`
+                : `Player of the Match updated for Match ${potmFor.match_no}.`
+            );
+            await fetchScheduledMatches();
+          }}
+        />
+      )}
+
+      {showStreams && selected && (
+        <StreamLinksDialog
+          tournament={selected}
+          locked={hostLocked}
+          requiredDate={streamPrompt?.date || ""}
+          requiredNote={
+            streamPrompt?.match
+              ? `Add the YouTube live link for ${formatShortDate(streamPrompt.date)} to start ${streamPrompt.match.team1_name} vs ${streamPrompt.match.team2_name}.`
+              : ""
+          }
+          onClose={() => {
+            setShowStreams(false);
+            setStreamPrompt(null);
+          }}
+          onSaved={async (saved) => {
+            const list = Array.isArray(saved) ? saved : [];
+            setStreams(list);
+            setStreamsLoaded(true);
+            setNotice("YouTube live links updated.");
+            const pendingMatch = streamPrompt?.match;
+            const pendingDate = streamPrompt?.date;
+            setStreamPrompt(null);
+            if (pendingMatch && findStreamForDate(list, pendingDate)) {
+              await launchMatchTab(pendingMatch);
+            }
+          }}
+        />
       )}
     </div>
   );

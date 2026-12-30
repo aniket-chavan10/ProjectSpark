@@ -1,64 +1,234 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { LuMenu, LuX } from "react-icons/lu";
+import {
+  LuAward,
+  LuCalendarDays,
+  LuClipboardList,
+  LuHouse,
+  LuLock,
+  LuMegaphone,
+  LuMenu,
+  LuShield,
+  LuSparkles,
+  LuTrophy,
+  LuUsers,
+  LuX,
+} from "react-icons/lu";
+import { publicApi } from "../api/sparkApi";
 import { SparkMark } from "./layout/AppShell";
 
 // the public site
 const LINKS = [
-  { to: "/", name: "Home", end: true },
-  { to: "/tournaments", name: "Tournaments" },
-  { to: "/results", name: "Results" },
-  { to: "/teams", name: "Teams" },
-  { to: "/rankings", name: "Rankings" },
-  { to: "/awards", name: "Awards" },
+  { to: "/", name: "Home", end: true, icon: LuHouse },
+  { to: "/tournaments", name: "Tournaments", icon: LuCalendarDays },
+  { to: "/results", name: "Results", icon: LuClipboardList },
+  { to: "/teams", name: "Teams", icon: LuShield },
+  { to: "/players", name: "Players", icon: LuUsers },
+  { to: "/rankings", name: "Rankings", icon: LuTrophy },
+  { to: "/monthly-stars", name: "Monthly Stars", icon: LuSparkles },
+  { to: "/notices", name: "Notices", icon: LuMegaphone },
+  { to: "/awards", name: "Awards", icon: LuAward, lockable: true },
 ];
 
-const link = ({ isActive }) =>
-  `relative rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${isActive ? "bg-white/10 text-white after:absolute after:inset-x-3 after:-bottom-[13px] after:h-0.5 after:bg-spark-grad" : "text-ink-200 hover:bg-white/5 hover:text-white"}`;
+const AWARDS_CACHE_TTL = 60_000;
+let awardsCache = { value: null, at: 0 };
+let awardsInFlight = null;
+
+function fetchAwardsUnlocked() {
+  const now = Date.now();
+  if (awardsCache.value !== null && now - awardsCache.at < AWARDS_CACHE_TTL) {
+    return Promise.resolve(awardsCache.value);
+  }
+  if (!awardsInFlight) {
+    awardsInFlight = publicApi
+      .awards()
+      .then((data) => {
+        const unlocked = Boolean(
+          data && ((Array.isArray(data.seasons) && data.seasons.length > 0) || (Array.isArray(data.awards) && data.awards.length > 0))
+        );
+        awardsCache = { value: unlocked, at: Date.now() };
+        return unlocked;
+      })
+      .catch(() => false)
+      .finally(() => {
+        awardsInFlight = null;
+      });
+  }
+  return awardsInFlight;
+}
+
+const desktopLink = ({ isActive }, locked = false) =>
+  `relative px-3.5 py-2 text-[13px] font-semibold tracking-wide transition-colors ${
+    isActive
+      ? "text-white after:absolute after:inset-x-3 after:-bottom-[15px] after:h-[2px] after:bg-[#d4af57]"
+      : locked
+        ? "text-slate-400/70 hover:text-slate-200"
+        : "text-slate-200/90 hover:text-white"
+  }`;
+
+const mobileLink = ({ isActive }, locked = false) =>
+  `flex h-11 items-center gap-3 rounded-lg px-3.5 text-sm font-semibold transition-colors ${
+    isActive
+      ? "bg-white/10 text-white ring-1 ring-inset ring-[#d4af57]/40"
+      : locked
+        ? "text-slate-400/80 active:bg-white/5"
+        : "text-slate-200 active:bg-white/5 hover:bg-white/5 hover:text-white"
+  }`;
+
+const LOCKED_TITLE = "Awards unlock when the association reveals winners at the end of the season";
 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
+  const [awardsUnlocked, setAwardsUnlocked] = useState(() => awardsCache.value === true);
+
+  useEffect(() => {
+    let active = true;
+    fetchAwardsUnlocked().then((unlocked) => {
+      if (active) setAwardsUnlocked(unlocked);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-ink-950/95 text-white backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-4 px-4 sm:px-6 lg:px-10">
-        <Link to="/" className="flex items-center gap-3" aria-label="Spark home">
-          <SparkMark size={34} />
-          <span className="font-display text-2xl font-extrabold uppercase tracking-wider">Spark</span>
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#071529]/95 text-white backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 sm:h-16 sm:px-6 lg:px-10">
+        <Link to="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5 sm:gap-3" aria-label="Spark home">
+          <SparkMark size={30} />
+          <div className="flex flex-col leading-none">
+            <span className="font-display text-xl font-extrabold uppercase tracking-[0.12em] text-white sm:text-[22px]">Spark</span>
+            <span className="hidden text-[9px] font-semibold uppercase tracking-[0.22em] text-[#d4af57] sm:block">Cricket Association</span>
+          </div>
         </Link>
 
+        {/* Desktop nav */}
         <nav className="ml-6 hidden items-center gap-1 md:flex" aria-label="Main">
-          {LINKS.map((l) => (
-            <NavLink key={l.name} to={l.to} end={l.end} className={link}>
-              {l.name}
-            </NavLink>
-          ))}
+          {LINKS.map((l) => {
+            const locked = Boolean(l.lockable && !awardsUnlocked);
+            return (
+              <NavLink
+                key={l.name}
+                to={l.to}
+                end={l.end}
+                title={locked ? LOCKED_TITLE : undefined}
+                className={(s) => `${desktopLink(s, locked)} ${locked ? "inline-flex items-center gap-1.5" : ""}`}
+              >
+                {l.name}
+                {locked && (
+                  <>
+                    <LuLock className="h-3.5 w-3.5 shrink-0 text-amber-400/80" aria-hidden="true" />
+                    <span className="sr-only">(locked)</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
-          <Link to="/sign-in" className="hidden rounded-lg px-3.5 py-2 text-sm font-semibold text-ink-200 hover:bg-white/5 hover:text-white sm:inline-block">
+        {/* Right actions */}
+        <div className="ml-auto flex items-center gap-2.5">
+          <Link to="/sign-in" className="hidden rounded-md px-3.5 py-2 text-[13px] font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white md:inline-block">
             Log in
           </Link>
-          <Link to="/sign-up" className="rounded-lg bg-spark-grad px-4 py-2 text-sm font-bold text-white shadow-glow transition hover:brightness-110">
+          <Link
+            to="/sign-up"
+            className="hidden rounded-md bg-white px-4 py-2 text-[13px] font-bold text-[#071529] transition hover:bg-slate-100 sm:inline-flex"
+          >
             Register a team
           </Link>
-          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} className="rounded-md p-2 text-ink-200 hover:bg-white/10 md:hidden">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-slate-100 ring-1 ring-inset ring-white/15 transition hover:bg-white/10 md:hidden"
+          >
             {open ? <LuX className="h-5 w-5" /> : <LuMenu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
+      {/* Mobile menu sheet */}
       {open && (
-        <nav className="border-t border-white/10 px-4 pb-4 pt-2 md:hidden" aria-label="Menu">
-          {LINKS.map((l) => (
-            <NavLink key={l.name} to={l.to} end={l.end} onClick={() => setOpen(false)} className={(s) => `block ${link(s)} !text-base`}>
-              {l.name}
-            </NavLink>
-          ))}
-          <Link to="/sign-in" onClick={() => setOpen(false)} className="block rounded-md px-3 py-2 text-base font-medium text-ink-200 hover:bg-white/5 hover:text-white">
-            Log in
-          </Link>
-        </nav>
+        <>
+          <div
+            className="fixed inset-0 top-14 z-30 bg-slate-950/60 backdrop-blur-[2px] sm:top-16 md:hidden"
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+          />
+          <nav
+            className="relative z-40 border-t border-white/10 bg-[#071529] px-4 pb-5 pt-3 shadow-2xl md:hidden"
+            aria-label="Menu"
+          >
+            <div className="space-y-1">
+              {LINKS.map((l) => {
+                const Icon = l.icon;
+                const locked = Boolean(l.lockable && !awardsUnlocked);
+                return (
+                  <NavLink
+                    key={l.name}
+                    to={l.to}
+                    end={l.end}
+                    onClick={() => setOpen(false)}
+                    title={locked ? LOCKED_TITLE : undefined}
+                    className={(s) => mobileLink(s, locked)}
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                            isActive
+                              ? "bg-[#d4af57] text-[#071529]"
+                              : locked
+                                ? "bg-white/[0.04] text-slate-500"
+                                : "bg-white/[0.06] text-slate-300"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span className="flex-1">{l.name}</span>
+                        {locked && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-amber-400/25">
+                            <LuLock className="h-3 w-3" aria-hidden="true" />
+                            Locked
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+
+            {/* Clean mobile auth CTAs */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-white/10 pt-4">
+              <Link
+                to="/sign-in"
+                onClick={() => setOpen(false)}
+                className="flex h-11 items-center justify-center rounded-lg border border-white/20 bg-white/[0.05] text-sm font-bold text-white transition hover:bg-white/10"
+              >
+                Log in
+              </Link>
+              <Link
+                to="/sign-up"
+                onClick={() => setOpen(false)}
+                className="flex h-11 items-center justify-center rounded-lg bg-white text-sm font-bold text-[#071529] transition hover:bg-slate-100"
+              >
+                Register team
+              </Link>
+            </div>
+          </nav>
+        </>
       )}
     </header>
   );

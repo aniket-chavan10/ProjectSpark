@@ -48,8 +48,8 @@ export function ColumnChart({ data, unit = "", height = 190, className, empty = 
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block max-w-full" role="img" aria-label={`${unit || "Values"} by ${data.map((d) => d.label).join(", ")}`}>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="stroke-ink-100" strokeWidth="1" />
-            <text x={PAD.l - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-ink-400 text-[11px] font-semibold" style={{ fontSize: 11 }}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="stroke-slate-100" strokeWidth="1" />
+            <text x={PAD.l - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-slate-400 font-medium" style={{ fontSize: 11 }}>
               {t}
             </text>
           </g>
@@ -64,44 +64,46 @@ export function ColumnChart({ data, unit = "", height = 190, className, empty = 
               <rect x={PAD.l + band * i} y={PAD.t} width={band} height={plotH + PAD.b} fill="transparent" />
               {d.value > 0 && (
                 // rounded at the top, square on the baseline
-                <path d={`M${x},${PAD.t + plotH} V${PAD.t + plotH - h + r} Q${x},${PAD.t + plotH - h} ${x + r},${PAD.t + plotH - h} H${x + bar - r} Q${x + bar},${PAD.t + plotH - h} ${x + bar},${PAD.t + plotH - h + r} V${PAD.t + plotH} Z`} className={on ? "fill-spark-600" : "fill-spark-500"} />
+                <path d={`M${x},${PAD.t + plotH} V${PAD.t + plotH - h + r} Q${x},${PAD.t + plotH - h} ${x + r},${PAD.t + plotH - h} H${x + bar - r} Q${x + bar},${PAD.t + plotH - h} ${x + bar},${PAD.t + plotH - h + r} V${PAD.t + plotH} Z`} className={on ? "fill-orange-600" : "fill-orange-500"} />
               )}
               {d.value > 0 && (i === last || on) && (
-                <text x={x + bar / 2} y={PAD.t + plotH - h - 6} textAnchor="middle" className="fill-ink-900" style={{ fontSize: 12, fontWeight: 800 }}>
+                <text x={x + bar / 2} y={PAD.t + plotH - h - 6} textAnchor="middle" className="fill-slate-900" style={{ fontSize: 11, fontWeight: 700 }}>
                   {d.value}
                 </text>
               )}
-              <text x={x + bar / 2} y={H - 8} textAnchor="middle" className={on ? "fill-ink-900" : "fill-ink-500"} style={{ fontSize: 11, fontWeight: 600 }}>
+              <text x={x + bar / 2} y={H - 8} textAnchor="middle" className={on ? "fill-slate-900" : "fill-slate-500"} style={{ fontSize: 11, fontWeight: 500 }}>
                 {d.label}
               </text>
             </g>
           );
         })}
-        <line x1={PAD.l} x2={W - PAD.r} y1={PAD.t + plotH} y2={PAD.t + plotH} className="stroke-ink-200" strokeWidth="1" />
+        <line x1={PAD.l} x2={W - PAD.r} y1={PAD.t + plotH} y2={PAD.t + plotH} className="stroke-slate-200" strokeWidth="1" />
       </svg>
 
       {hover != null && (
-        <div className="pointer-events-none absolute -translate-x-1/2 rounded-lg bg-ink-950 px-2.5 py-1.5 text-xs font-semibold text-white shadow-raised" style={{ left: `${((PAD.l + band * hover + band / 2) / W) * 100}%`, top: 0 }} role="status">
+        <div className="pointer-events-none absolute -translate-x-1/2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-md" style={{ left: `${((PAD.l + band * hover + band / 2) / W) * 100}%`, top: 0 }} role="status">
           {data[hover].label}: <b>{data[hover].value}</b> {unit}
         </div>
       )}
-      {total === 0 && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-ink-400">{empty}</p>}
+      {total === 0 && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 px-4 text-center text-xs font-medium text-slate-400">{empty}</p>}
 
-      <details className="mt-1 text-xs text-ink-500">
-        <summary className="cursor-pointer select-none font-semibold hover:text-ink-800">View as a table</summary>
-        <table className="mt-2 w-full max-w-xs text-left">
-          <tbody>
-            {data.map((d, i) => (
-              <tr key={d.label + i} className="border-t border-ink-100">
-                <th className="py-1 pr-4 font-semibold text-ink-700">{d.label}</th>
-                <td className="tabular py-1 text-right">
-                  {d.value} {unit}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      {data.length > 0 && (
+        <details className="mt-2 text-xs text-slate-500">
+          <summary className="cursor-pointer select-none font-medium hover:text-slate-800">View as a table</summary>
+          <table className="mt-2 w-full max-w-xs text-left">
+            <tbody>
+              {data.map((d, i) => (
+                <tr key={d.label + i} className="border-t border-slate-100">
+                  <th className="py-1 pr-4 font-medium text-slate-700">{d.label}</th>
+                  <td className="tabular py-1 text-right text-slate-600">
+                    {d.value} {unit}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </figure>
   );
 }

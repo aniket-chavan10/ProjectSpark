@@ -25,6 +25,13 @@ router.get(
   tournamentController.getOpenTournaments
 );
 
+// Organizer's finished tournaments waiting for award winners (must sit BEFORE /:tournamentId)
+router.get(
+  "/pending-awards",
+  verifyAdminToken,
+  scheduleController.getPendingAwards
+);
+
 router.get(
   "/:tournamentId",
   verifyAdminToken,
@@ -34,6 +41,7 @@ router.get(
 router.put(
   "/:tournamentId",
   verifyAdminToken,
+  upload.safe("banner_image"),
   tournamentController.updateTournament
 );
 
@@ -64,6 +72,7 @@ router.post("/tournaments/:tournamentId/schedule", verifyAdminToken, scheduleCon
 router.get("/tournaments/:tournamentId/standings", scheduleController.getStandings);
 router.get("/tournaments/:tournamentId/tie-rules", verifyAdminToken, scheduleController.getTieRules);
 router.put("/tournaments/:tournamentId/tie-rules", verifyAdminToken, scheduleController.setTieRules);
+router.put("/tournaments/:tournamentId/matches/:fixtureId/bowling-limit", verifyAdminToken, scheduleController.updateMatchBowlingLimit);
 
 // A team backs out: the host puts another team in its place (same group, same unplayed matches)
 router.get("/tournaments/:tournamentId/replacements", verifyAdminToken, replacementController.history);
@@ -84,5 +93,23 @@ router.get(
 
 router.get("/tournaments/:tournamentId/progress", verifyAdminToken, tournamentController.getTournamentProgress);
 router.post("/tournaments/:tournamentId/progress", verifyAdminToken, tournamentController.updateTournamentProgress);
+
+// Day-wise YouTube livestream links for the tournament (host or master admin)
+router.get("/tournaments/:tournamentId/streams", verifyAdminToken, tournamentController.getTournamentStreams);
+router.put("/tournaments/:tournamentId/streams", verifyAdminToken, tournamentController.saveTournamentStreams);
+
+// Organizer decides tournament awards (Player of Tournament, Best Batter, Best Bowler, Best Fielder)
+router.get("/tournaments/:tournamentId/awards", verifyAdminToken, scheduleController.getTournamentAwards);
+router.put("/tournaments/:tournamentId/awards", verifyAdminToken, scheduleController.saveTournamentAwards);
+
+// Tournament prizes & sponsors (1st–4th cash + trophy, special awards, custom prizes — editable anytime)
+router.get("/tournaments/:tournamentId/prizes", verifyAdminToken, tournamentController.getTournamentPrizes);
+router.put("/tournaments/:tournamentId/prizes", verifyAdminToken, tournamentController.saveTournamentPrizes);
+router.post(
+  "/tournaments/:tournamentId/prizes/upload-photo",
+  verifyAdminToken,
+  upload.safe("photo"),
+  tournamentController.uploadPrizeSponsorPhoto
+);
 
 module.exports = router;

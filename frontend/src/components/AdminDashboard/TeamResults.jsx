@@ -37,13 +37,17 @@ const TeamResults = ({ teamId, openMatchId, clearOpen }) => {
         {detail.error && <Banner tone="error">{detail.error}</Banner>}
         {detail.data && (
           <>
-            <div className="rounded-xl bg-slate-900 p-5 text-white">
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
+            <div className="rounded-2xl bg-slate-900 p-5 text-white shadow-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-300">
                 {detail.data.tournament} · {detail.data.stageLabel} · {shortDate(detail.data.date)}
               </p>
-              <p className="mt-2 text-lg font-bold">{detail.data.teams.map((t) => t.name).join(' vs ')}</p>
-              <p className="text-amber-300">{detail.data.result}</p>
-              {detail.data.playerOfMatch && <p className="mt-1 text-sm text-slate-300">Player of the match: {detail.data.playerOfMatch.name}</p>}
+              <p className="mt-2 text-lg font-bold tracking-tight">{detail.data.teams.map((t) => t.name).join(' vs ')}</p>
+              <p className="mt-0.5 text-sm font-semibold text-amber-300">{detail.data.result}</p>
+              {detail.data.playerOfMatch && (
+                <p className="mt-2.5 inline-flex items-center rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-slate-200">
+                  Player of the match: <strong className="ml-1 font-semibold text-white">{detail.data.playerOfMatch.name}</strong>
+                </p>
+              )}
             </div>
             <Scorecard innings={detail.data.scorecard} />
           </>
@@ -73,9 +77,14 @@ const TeamResults = ({ teamId, openMatchId, clearOpen }) => {
           {list.loading && <Loading />}
           {list.error && <Banner tone="error">{list.error}</Banner>}
           {list.data && list.data.items.length === 0 && <Empty>No finished matches found.</Empty>}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {(list.data ? list.data.items : []).map((m) => (
-              <ResultCard key={m.matchId} m={m} onOpen={() => setMatchId(m.matchId)} />
+              <ResultCard
+                key={m.matchId}
+                m={m}
+                highlightTeamId={tab === 'mine' ? teamId : null}
+                onOpen={() => setMatchId(m.matchId)}
+              />
             ))}
           </div>
         </>
@@ -85,20 +94,26 @@ const TeamResults = ({ teamId, openMatchId, clearOpen }) => {
         <>
           {tournaments.loading && <Loading />}
           {tournaments.data && tournaments.data.length === 0 && <Empty>No tournaments yet.</Empty>}
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
             {(tournaments.data || []).map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                <span>
+              <li key={t.id} className="flex flex-col gap-2 px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <span className="font-semibold text-slate-900">{t.name}</span>
                   <span className="ml-2 text-xs text-slate-500">{shortDate(t.startDate)}</span>
-                </span>
+                </div>
                 {t.champion ? (
-                  <span className="text-slate-700">
-                    <Medal position={1} /> <strong>{t.champion}</strong>
-                    {t.runnerUp ? <span className="text-slate-500"> · <Medal position={2} /> {t.runnerUp}</span> : null}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Medal position={1} /> <strong className="font-semibold text-slate-950">{t.champion}</strong>
+                    </span>
+                    {t.runnerUp && (
+                      <span className="inline-flex items-center gap-1.5 text-slate-500">
+                        <Medal position={2} /> <span>{t.runnerUp}</span>
+                      </span>
+                    )}
+                  </div>
                 ) : (
-                  <span className="text-slate-400">Not finished</span>
+                  <span className="text-xs font-medium text-slate-400">Not finished</span>
                 )}
               </li>
             ))}

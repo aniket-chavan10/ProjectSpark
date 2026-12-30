@@ -197,6 +197,13 @@ class FakeMatchDb extends FakeScoringDb {
       const mine = this.overs.filter((o) => o.inning_id === p[0]).sort((a, b) => b.over_number - a.over_number);
       return rows(mine.length ? [{ bowler_id: mine[0].bowler_id }] : []);
     }
+    if (s.startsWith("SELECT bowler_id, COUNT(*) AS balls FROM balls WHERE inning_id = ? AND legal_delivery = 1 GROUP BY bowler_id")) {
+      const counts = {};
+      this.balls.filter((b) => b.inning_id === Number(p[0]) && Number(b.legal_delivery) === 1).forEach((b) => {
+        counts[b.bowler_id] = (counts[b.bowler_id] || 0) + 1;
+      });
+      return rows(Object.entries(counts).map(([bowler_id, balls]) => ({ bowler_id: Number(bowler_id), balls })));
+    }
     if (s.startsWith("SELECT COUNT(*) AS balls FROM balls WHERE inning_id = ? AND bowler_id = ? AND legal_delivery = 1")) {
       return rows([{ balls: this.balls.filter((b) => b.inning_id === p[0] && b.bowler_id === Number(p[1]) && b.legal_delivery === 1).length }]);
     }
@@ -208,13 +215,18 @@ class FakeMatchDb extends FakeScoringDb {
     if (s.startsWith("SELECT player_id, players_name, profile_picture FROM players_core WHERE team_id = ?")) {
       return rows(mine(p[0]).map(copy));
     }
-    if (s.startsWith("SELECT player_id, players_name, mobile_number, profile_picture, is_banned, banned_until FROM players_core WHERE team_id = ?")) {
+    if (
+      s.startsWith("SELECT player_id, players_name, mobile_number, profile_picture, is_banned, banned_until") &&
+      s.includes("FROM players_core WHERE team_id = ?")
+    ) {
       return rows(mine(p[0]).sort(byName).map(copy));
     }
-    if (s.startsWith("SELECT player_id, players_name, mobile_number, email, profile_picture, is_banned, banned_until FROM players_core WHERE team_id = ?")) {
+    if (s.startsWith("SELECT player_id, players_name, mobile_number, email, profile_picture, is_banned, banned_until FROM players_core WHERE team_id = ?") ||
+        (s.startsWith("SELECT player_id, players_name, first_name, middle_name, last_name") && s.includes("FROM players_core WHERE team_id = ?"))) {
       return rows(mine(p[0]).sort(byName).map(copy));
     }
-    if (s.startsWith("SELECT player_id, players_name, mobile_number, email, profile_picture, is_banned, banned_until FROM players_core WHERE player_id = ? AND team_id = ?")) {
+    if (s.startsWith("SELECT player_id, players_name, mobile_number, email, profile_picture, is_banned, banned_until FROM players_core WHERE player_id = ? AND team_id = ?") ||
+        (s.startsWith("SELECT player_id, players_name, first_name, middle_name, last_name") && s.includes("FROM players_core WHERE player_id = ? AND team_id = ?"))) {
       const x = this.players[p[0]];
       return rows(x && x.team_id === Number(p[1]) ? [copy(x)] : []);
     }
@@ -223,11 +235,59 @@ class FakeMatchDb extends FakeScoringDb {
     }
     if (s.startsWith("INSERT INTO players_core")) {
       const id = this.nextPlayerId++;
-      this.players[id] = { player_id: id, team_id: Number(p[0]), players_name: p[1], mobile_number: p[2], email: p[3], profile_picture: p[4], is_banned: 0, banned_until: null };
+      if (p.length >= 18) {
+        this.players[id] = {
+          player_id: id,
+          team_id: Number(p[0]),
+          players_name: p[1],
+          first_name: p[2],
+          middle_name: p[3],
+          last_name: p[4],
+          mobile_number: p[5],
+          email: p[6],
+          profile_picture: p[7],
+          date_of_birth: p[8],
+          playing_role: p[9],
+          batting_style: p[10],
+          bowling_arm: p[11],
+          bowling_style: p[12],
+          batting_position: p[13],
+          is_wicket_keeper: p[14],
+          jersey_number: p[15],
+          city: p[16],
+          bio: p[17],
+          is_banned: 0,
+          banned_until: null,
+        };
+      } else {
+        this.players[id] = { player_id: id, team_id: Number(p[0]), players_name: p[1], mobile_number: p[2], email: p[3], profile_picture: p[4], is_banned: 0, banned_until: null };
+      }
       return [{ insertId: id, affectedRows: 1 }];
     }
     if (s.startsWith("UPDATE players_core SET players_name = ?")) {
-      Object.assign(this.players[p[4]], { players_name: p[0], mobile_number: p[1], email: p[2], profile_picture: p[3] });
+      if (p.length >= 18) {
+        Object.assign(this.players[p[17]], {
+          players_name: p[0],
+          first_name: p[1],
+          middle_name: p[2],
+          last_name: p[3],
+          mobile_number: p[4],
+          email: p[5],
+          profile_picture: p[6],
+          date_of_birth: p[7],
+          playing_role: p[8],
+          batting_style: p[9],
+          bowling_arm: p[10],
+          bowling_style: p[11],
+          batting_position: p[12],
+          is_wicket_keeper: p[13],
+          jersey_number: p[14],
+          city: p[15],
+          bio: p[16],
+        });
+      } else {
+        Object.assign(this.players[p[4]], { players_name: p[0], mobile_number: p[1], email: p[2], profile_picture: p[3] });
+      }
       return ok();
     }
     if (s.startsWith("DELETE FROM players_core WHERE player_id = ? AND team_id = ?")) {
@@ -267,9 +327,53 @@ class FakeMatchDb extends FakeScoringDb {
       return ok();
     }
     if (s.startsWith("INSERT INTO tournament_squads")) {
-      const [tournament_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_keeper] = p;
-      this.tournamentSquads.push({ tournament_id: Number(tournament_id), team_id: Number(team_id), player_id: Number(player_id), role, batting_order, jersey_number, is_captain, is_keeper });
+      if (p.length >= 9) {
+        const [tournament_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper] = p;
+        this.tournamentSquads.push({ tournament_id: Number(tournament_id), team_id: Number(team_id), player_id: Number(player_id), role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper });
+      } else {
+        const [tournament_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_keeper] = p;
+        this.tournamentSquads.push({ tournament_id: Number(tournament_id), team_id: Number(team_id), player_id: Number(player_id), role, batting_order, jersey_number, is_captain, is_vice_captain: 0, is_keeper });
+      }
       return ok();
+    }
+    if (s.startsWith("SELECT player_id, IF(is_playing = 1, 'playing', 'reserve') AS role")) {
+      const list = (this.teamSquads && this.teamSquads[p[0]]) || [];
+      return rows(list.map(copy));
+    }
+    if (s.startsWith("DELETE FROM teams_squad WHERE team_id = ?")) {
+      if (!this.teamSquads) this.teamSquads = {};
+      this.teamSquads[p[0]] = [];
+      return ok();
+    }
+    if (s.startsWith("INSERT INTO teams_squad")) {
+      if (!this.teamSquads) this.teamSquads = {};
+      if (!this.teamSquads[p[0]]) this.teamSquads[p[0]] = [];
+      const [team_id, player_id, is_playing, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper] = p;
+      this.teamSquads[team_id].push({
+        team_id: Number(team_id),
+        player_id: Number(player_id),
+        role: is_playing ? "playing" : "reserve",
+        batting_order,
+        jersey_number,
+        is_captain,
+        is_vice_captain,
+        is_keeper,
+      });
+      return ok();
+    }
+    if (s.startsWith("SELECT id FROM teams")) {
+      return rows(Object.keys(this.teams || {}).map((id) => ({ id: Number(id) })));
+    }
+    if (s.startsWith("SELECT team_name FROM teams WHERE id = ?")) {
+      const t = this.teams && this.teams[p[0]];
+      return rows(t ? [{ team_name: t.team_name }] : []);
+    }
+    if (s.startsWith("INSERT IGNORE INTO team_notifications")) {
+      if (!this.notifications) this.notifications = [];
+      for (const r of p[0] || []) {
+        this.notifications.push({ team_id: r[0], type: r[1], title: r[2], body: r[3], link: r[4], dedupe_key: r[5] });
+      }
+      return [{ affectedRows: (p[0] || []).length }];
     }
     if (s.startsWith("SELECT t.id, t.name, t.start_date, t.end_date, t.status,")) {
       const teamId = Number(p[0]);

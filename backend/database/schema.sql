@@ -30,9 +30,11 @@ CREATE TABLE IF NOT EXISTS admins (
   email         VARCHAR(255) NOT NULL,
   password      VARCHAR(255) NOT NULL,
   phone         VARCHAR(15) NULL,
+  profile_picture VARCHAR(255) NULL,
   created_at    TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
-  role          VARCHAR(50) NULL DEFAULT 'admin',
-  is_organizer  TINYINT(1) NULL DEFAULT 0,
+  role                 VARCHAR(50) NULL DEFAULT 'admin',
+  is_organizer         TINYINT(1) NULL DEFAULT 0,
+  must_change_password TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY team_name (team_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -66,7 +68,16 @@ CREATE TABLE IF NOT EXISTS teams (
   admin_id    INT NOT NULL,
   created_at  TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  logo        VARCHAR(255) NULL,
+  logo          VARCHAR(255) NULL,
+  cover_image   VARCHAR(255) NULL,
+  tagline       VARCHAR(120) NULL,
+  bio           VARCHAR(500) NULL,
+  home_ground   VARCHAR(160) NULL,
+  founded_year  SMALLINT UNSIGNED NULL,
+  instagram_url VARCHAR(255) NULL,
+  youtube_url   VARCHAR(255) NULL,
+  facebook_url  VARCHAR(255) NULL,
+  contact_phone VARCHAR(20) NULL,
   PRIMARY KEY (id),
   KEY admin_id (admin_id),
   CONSTRAINT teams_ibfk_1 FOREIGN KEY (admin_id) REFERENCES admins (id)
@@ -74,15 +85,28 @@ CREATE TABLE IF NOT EXISTS teams (
 
 -- email is optional (a village player often has none); MySQL allows many NULLs in a UNIQUE key.
 CREATE TABLE IF NOT EXISTS players_core (
-  player_id       INT NOT NULL AUTO_INCREMENT,
-  team_id         INT NOT NULL,
-  players_name    VARCHAR(255) NULL,
-  mobile_number   VARCHAR(15) NOT NULL,
-  email           VARCHAR(255) NULL,
-  profile_picture VARCHAR(255) NULL,
-  password        VARCHAR(255) NOT NULL,
-  is_banned       TINYINT(1) NULL DEFAULT 0,
-  banned_until    DATE NULL,
+  player_id        INT NOT NULL AUTO_INCREMENT,
+  team_id          INT NOT NULL,
+  players_name     VARCHAR(255) NULL,
+  first_name       VARCHAR(60) NULL,
+  middle_name      VARCHAR(60) NULL,
+  last_name        VARCHAR(60) NULL,
+  mobile_number    VARCHAR(15) NOT NULL,
+  email            VARCHAR(255) NULL,
+  profile_picture  VARCHAR(255) NULL,
+  date_of_birth    DATE NULL,
+  playing_role     VARCHAR(30) NULL,
+  batting_style    VARCHAR(20) NULL,
+  bowling_arm      VARCHAR(20) NULL,
+  bowling_style    VARCHAR(40) NULL,
+  batting_position VARCHAR(30) NULL,
+  is_wicket_keeper TINYINT(1) NOT NULL DEFAULT 0,
+  jersey_number    SMALLINT UNSIGNED NULL,
+  city             VARCHAR(80) NULL,
+  bio              VARCHAR(400) NULL,
+  password         VARCHAR(255) NOT NULL,
+  is_banned        TINYINT(1) NULL DEFAULT 0,
+  banned_until     DATE NULL,
   PRIMARY KEY (player_id),
   UNIQUE KEY mobile_number (mobile_number),
   UNIQUE KEY email (email),
@@ -90,13 +114,18 @@ CREATE TABLE IF NOT EXISTS players_core (
   CONSTRAINT fk_team_id FOREIGN KEY (team_id) REFERENCES teams (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- the older "current XI" of a team; still the fallback when a team has not declared a tournament squad
+-- the team's own default squad (playing XI + reserves), also the fallback when a team has not declared a tournament squad
 CREATE TABLE IF NOT EXISTS teams_squad (
-  id          INT NOT NULL AUTO_INCREMENT,
-  team_id     INT NOT NULL,
-  player_id   INT NOT NULL,
-  is_playing  TINYINT(1) NULL DEFAULT 0,
-  created_at  TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  id              INT NOT NULL AUTO_INCREMENT,
+  team_id         INT NOT NULL,
+  player_id       INT NOT NULL,
+  is_playing      TINYINT(1) NULL DEFAULT 0,
+  batting_order   TINYINT UNSIGNED NULL,
+  jersey_number   SMALLINT UNSIGNED NULL,
+  is_captain      TINYINT(1) NOT NULL DEFAULT 0,
+  is_vice_captain TINYINT(1) NOT NULL DEFAULT 0,
+  is_keeper       TINYINT(1) NOT NULL DEFAULT 0,
+  created_at      TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY team_id (team_id),
   KEY player_id (player_id),
@@ -199,6 +228,8 @@ CREATE TABLE IF NOT EXISTS tournament_matches (
   created_at            TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at            TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   overs                 TINYINT UNSIGNED NULL,
+  max_overs_per_bowler  TINYINT UNSIGNED NULL,
+  max_bowlers_at_max    TINYINT UNSIGNED NULL,
   duration_minutes      SMALLINT UNSIGNED NULL,
   dependent_match1_type ENUM('winner','loser') NOT NULL DEFAULT 'winner',
   dependent_match2_type ENUM('winner','loser') NOT NULL DEFAULT 'winner',
@@ -226,10 +257,11 @@ CREATE TABLE IF NOT EXISTS tournament_squads (
   player_id      INT NOT NULL,
   role           ENUM('playing','reserve') NOT NULL,
   batting_order  TINYINT UNSIGNED NULL,
-  jersey_number  SMALLINT UNSIGNED NULL,
-  is_captain     TINYINT(1) NOT NULL DEFAULT 0,
-  is_keeper      TINYINT(1) NOT NULL DEFAULT 0,
-  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  jersey_number   SMALLINT UNSIGNED NULL,
+  is_captain      TINYINT(1) NOT NULL DEFAULT 0,
+  is_vice_captain TINYINT(1) NOT NULL DEFAULT 0,
+  is_keeper       TINYINT(1) NOT NULL DEFAULT 0,
+  updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_tournament_squad (tournament_id, team_id, player_id),
   KEY ix_tournament_squad_team (tournament_id, team_id),
@@ -274,6 +306,8 @@ CREATE TABLE IF NOT EXISTS matches (
   toss_winner_id       INT NULL,
   toss_decision        VARCHAR(20) NULL,                              -- bat | bowl
   total_overs          INT NULL,
+  max_overs_per_bowler TINYINT UNSIGNED NULL,
+  max_bowlers_at_max   TINYINT UNSIGNED NULL,
   target_score         INT UNSIGNED NULL,
   winner_team_id       INT NULL,
   result               VARCHAR(255) NULL,
@@ -312,6 +346,7 @@ CREATE TABLE IF NOT EXISTS match_squads (
   batting_order        TINYINT UNSIGNED NULL,
   jersey_number        SMALLINT UNSIGNED NULL,
   is_captain           TINYINT(1) NOT NULL DEFAULT 0,
+  is_vice_captain      TINYINT(1) NOT NULL DEFAULT 0,
   is_keeper            TINYINT(1) NOT NULL DEFAULT 0,
   updated_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -699,6 +734,41 @@ CREATE TABLE IF NOT EXISTS tournament_results (
   CONSTRAINT fk_tresults_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS home_slides (
+  id          INT NOT NULL AUTO_INCREMENT,
+  image       VARCHAR(255) NULL,
+  title       VARCHAR(180) NOT NULL DEFAULT '',
+  description VARCHAR(600) NOT NULL DEFAULT '',
+  sort_order  INT NOT NULL DEFAULT 0,
+  active      TINYINT(1) NOT NULL DEFAULT 1,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY ix_home_slides_active_order (active, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  setting_key   VARCHAR(64) NOT NULL,
+  setting_value TEXT NULL,
+  is_active     TINYINT(1) NOT NULL DEFAULT 0,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (setting_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tournament_streams (
+  id             INT NOT NULL AUTO_INCREMENT,
+  tournament_id  INT NOT NULL,
+  day_number     TINYINT UNSIGNED NOT NULL,
+  stream_date    DATE NULL,
+  label          VARCHAR(60) NULL,
+  youtube_url    VARCHAR(500) NOT NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_tournament_stream_day (tournament_id, day_number),
+  CONSTRAINT fk_tstreams_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ---------------------------------------------------------------------------------------------------
 -- Association: news, notifications, bans, awards, sponsors
 -- ---------------------------------------------------------------------------------------------------
@@ -765,6 +835,40 @@ CREATE TABLE IF NOT EXISTS awards (
   PRIMARY KEY (id),
   UNIQUE KEY uq_award (season_year, award_key, tournament_id, rank_no),
   KEY ix_awards_season (season_year, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Monthly special cards (Best Batsman, Best Bowler, Best All-Rounder, Best Fielder of the Month).
+-- Separate from season awards; earned cards stay on the player's profile for the whole season.
+CREATE TABLE IF NOT EXISTS monthly_cards (
+  id           INT NOT NULL AUTO_INCREMENT,
+  season_year  SMALLINT NOT NULL,
+  card_month   TINYINT UNSIGNED NOT NULL,
+  category     ENUM('best_batsman','best_bowler','best_allrounder','best_fielder','best_team') NOT NULL,
+  player_id    INT NULL,
+  team_id      INT NULL,
+  stat_line    VARCHAR(140) NULL,
+  note         VARCHAR(240) NULL,
+  card_status  ENUM('draft','published') NOT NULL DEFAULT 'published',
+  awarded_by   INT NULL,
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_monthly_card (season_year, card_month, category),
+  KEY ix_mc_player (player_id, season_year),
+  KEY ix_mc_season (season_year, card_month, card_status),
+  CONSTRAINT fk_mc_player FOREIGN KEY (player_id) REFERENCES players_core (player_id) ON DELETE CASCADE,
+  CONSTRAINT fk_mc_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Schedule settings for automatically announcing Monthly Stars (defaults to the 3rd of each month).
+CREATE TABLE IF NOT EXISTS monthly_card_settings (
+  id                 TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  announce_day       TINYINT UNSIGNED NOT NULL DEFAULT 3,
+  auto_enabled       TINYINT(1) NOT NULL DEFAULT 1,
+  last_announced_key CHAR(7) NULL,
+  updated_by         INT NULL,
+  updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sponsors (

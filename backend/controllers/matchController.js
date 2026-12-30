@@ -26,6 +26,10 @@ exports.setToss = async (req, res) => {
       };
       io.to(`match_${matchId}`).emit("toss_updated", payload);
       io.to(`match_${result.matchId}`).emit("toss_updated", payload);
+      // Let public listing pages know a match just went live
+      if (result.matchId) {
+        io.to("live_lobby").emit("live_matches_changed", { matchId: result.matchId, status: "live" });
+      }
     } else {
       console.warn("Socket.io instance not found on app");
     }

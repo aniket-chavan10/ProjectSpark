@@ -3,6 +3,7 @@
 
 const { ScoringError } = require("./errors");
 const { STAGE } = require("./tournamentFormat");
+const { cleanBowlingLimit } = require("./cricketRules/bowlingRules");
 
 /* ------------------------------ time helpers ------------------------------ */
 
@@ -63,6 +64,7 @@ const oversKeyFor = (match) => (match.stage === STAGE.GROUP ? match.round : matc
 function autoPlan(matches, settings) {
   const s = normalizeSettings(settings);
   const overs = { ...DEFAULT_OVERS, ...(settings.overs || {}) };
+  const bowlingLimits = settings.bowlingLimits || {};
 
   const groupSeq = {};
   matches.forEach((m) => {
@@ -86,7 +88,16 @@ function autoPlan(matches, settings) {
   const slots = [];
 
   for (const m of ordered) {
-    const matchOvers = overs[oversKeyFor(m)] ?? overs.final;
+    const key = oversKeyFor(m);
+    const matchOvers = overs[key] ?? overs.final;
+    const rawLimit = bowlingLimits[key] || bowlingLimits[String(key)] || null;
+    const bLimit = rawLimit
+      ? cleanBowlingLimit({
+          totalOvers: matchOvers,
+          maxOversPerBowler: rawLimit.maxOversPerBowler,
+          maxBowlersAtMax: rawLimit.maxBowlersAtMax,
+        })
+      : { maxOversPerBowler: null, maxBowlersAtMax: null };
     const duration = defaultDurationMinutes(matchOvers);
     totalMinutes += duration;
 
@@ -113,6 +124,8 @@ function autoPlan(matches, settings) {
         end_time: fromMinutes(cursor + duration).time,
         duration_minutes: duration,
         overs: matchOvers,
+        max_overs_per_bowler: bLimit.maxOversPerBowler,
+        max_bowlers_at_max: bLimit.maxBowlersAtMax,
         overflow,
       });
       cursor += duration + s.gapMinutes;

@@ -5,7 +5,7 @@ import { btn, card, field, label } from '../ui/classes';
 
 const TIERS = [['title', 'Title sponsor (largest, one)'], ['gold', 'Gold'], ['silver', 'Silver'], ['partner', 'Partner']];
 const PLACES = [['home', 'Home page'], ['footer', 'Footer of every page'], ['results', 'Results pages'], ['awards', 'Awards page']];
-const blank = { name: '', link: '', tagline: '', tier: 'partner', placements: ['home', 'footer'], startsOn: '', endsOn: '', order: 0, active: true, logo: null };
+const blank = { name: '', link: '', tagline: '', tier: 'partner', placements: ['footer'], startsOn: '', endsOn: '', order: 0, active: true, logo: null };
 
 // Sponsors shown on the public pages: logo, link, how prominent, where, and for which dates.
 const SponsorsAdmin = () => {
@@ -73,23 +73,19 @@ const SponsorsAdmin = () => {
         <h2 className="text-base font-bold text-slate-900">{editing ? 'Edit sponsor' : 'Add a sponsor'}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className={label} htmlFor="sp-name">Name</label>
-            <input id="sp-name" className={field} value={form.name} onChange={set('name')} required maxLength={120} />
+            <label className={label} htmlFor="sp-logo">Sponsor image (required — any aspect ratio)</label>
+            <input id="sp-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className={field} onChange={(e) => setForm({ ...form, logo: e.target.files[0] || null })} required={!editing} />
           </div>
           <div>
-            <label className={label} htmlFor="sp-link">Website (optional)</label>
-            <input id="sp-link" className={field} value={form.link} onChange={set('link')} placeholder="example.com" />
+            <label className={label} htmlFor="sp-name">Internal label (optional, not shown publicly)</label>
+            <input id="sp-name" className={field} value={form.name} onChange={set('name')} maxLength={120} placeholder="Optional" />
           </div>
           <div>
-            <label className={label} htmlFor="sp-tag">Tagline (optional)</label>
-            <input id="sp-tag" className={field} value={form.tagline} onChange={set('tagline')} maxLength={160} />
+            <label className={label} htmlFor="sp-link">Website link (optional)</label>
+            <input id="sp-link" className={field} value={form.link} onChange={set('link')} placeholder="Optional" />
           </div>
           <div>
-            <label className={label} htmlFor="sp-logo">Logo (jpg, png or gif, up to 2 MB)</label>
-            <input id="sp-logo" type="file" accept="image/png,image/jpeg,image/gif" className={field} onChange={(e) => setForm({ ...form, logo: e.target.files[0] || null })} />
-          </div>
-          <div>
-            <label className={label} htmlFor="sp-tier">How prominent</label>
+            <label className={label} htmlFor="sp-tier">Size</label>
             <select id="sp-tier" className={field} value={form.tier} onChange={set('tier')}>
               {TIERS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>

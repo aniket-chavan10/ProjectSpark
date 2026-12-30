@@ -3,18 +3,21 @@ import { tieBreakApi } from "../../../api/sparkApi";
 import { btn, card, field, label } from "../../ui/classes";
 
 const OPTIONS = [
-  { id: "super_over", name: "Super over (scorer enters the scores)" },
+  { id: "super_over", name: "Super over (scorer enters scores)" },
   { id: "batted_first", name: "Team that batted first wins" },
   { id: "manual", name: "Host decides" },
 ];
 
-/** The host chooses how a tied match is settled: once for group matches, once for semi-finals and the final. */
+/** Clean single-row card for configuring tie-break rules. */
 export default function TieRulesCard({ tournamentId }) {
   const [rules, setRules] = useState(null);
   const [state, setState] = useState({ busy: false, error: "", saved: false });
 
   useEffect(() => {
-    tieBreakApi.getRules(tournamentId).then(setRules).catch((e) => setState((s) => ({ ...s, error: e.message })));
+    tieBreakApi
+      .getRules(tournamentId)
+      .then(setRules)
+      .catch((e) => setState((s) => ({ ...s, error: e.message })));
   }, [tournamentId]);
 
   const save = async () => {
@@ -34,27 +37,56 @@ export default function TieRulesCard({ tournamentId }) {
   };
 
   return (
-    <section className={`${card} p-4`} aria-label="If a match is tied">
-      <h3 className="text-sm font-semibold text-slate-900">If a match is tied</h3>
-      <p className="mt-0.5 text-xs text-slate-500">Every knock-out match needs a winner. Choose how a tie is settled.</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className={label} htmlFor="tie-group">Group matches</label>
-          <select id="tie-group" className={field} value={rules.group} onChange={set("group")}>
-            {OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
+    <section className={`${card} p-4 sm:px-6 sm:py-4`} aria-label="Tie-break rules">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-4">
+        <div className="lg:w-52 lg:shrink-0 lg:pb-1">
+          <h3 className="text-sm font-bold text-[#0b1f3a]">If a match is tied</h3>
+          <p className="text-[11px] text-slate-500">Applies to all knock-out games.</p>
         </div>
-        <div>
-          <label className={label} htmlFor="tie-ko">Semi-finals, third place and final</label>
-          <select id="tie-ko" className={field} value={rules.knockout} onChange={set("knockout")}>
-            {OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
+
+        <div className="grid flex-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={label} htmlFor="tie-group">
+              Group matches
+            </label>
+            <select id="tie-group" className={`${field} py-2`} value={rules.group} onChange={set("group")}>
+              {OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={label} htmlFor="tie-ko">
+              Semi-finals, 3rd place & Final
+            </label>
+            <select id="tie-ko" className={`${field} py-2`} value={rules.knockout} onChange={set("knockout")}>
+              {OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </div>
-      <div className="mt-3 flex items-center gap-3">
-        <button type="button" className={btn.secondary} disabled={state.busy} onClick={save}>{state.busy ? "Saving…" : "Save"}</button>
-        {state.saved && <span className="text-sm font-medium text-emerald-700">Saved</span>}
-        {state.error && <span role="alert" className="text-sm text-red-700">{state.error}</span>}
+
+        <div className="flex shrink-0 items-center gap-2.5 lg:pb-0.5">
+          <button
+            type="button"
+            className={`${btn.dark} py-2 text-xs`}
+            disabled={state.busy}
+            onClick={save}
+          >
+            {state.busy ? "Saving…" : "Save"}
+          </button>
+          {state.saved && <span className="text-xs font-bold text-emerald-700">Saved</span>}
+          {state.error && (
+            <span role="alert" className="text-xs font-medium text-red-700">
+              {state.error}
+            </span>
+          )}
+        </div>
       </div>
     </section>
   );

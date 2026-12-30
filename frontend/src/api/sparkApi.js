@@ -28,6 +28,8 @@ const masterGet = (url, params) => run(masterAxios.get(url, { params }));
 /** Public site: no login needed. */
 export const publicApi = {
   overview: () => get("/public/overview"),
+  homeContent: () => get("/public/home-content"),
+  live: (params) => get("/public/live", params),
   announcements: () => get("/public/announcements"),
   teams: (q) => get("/public/teams", { q }),
   team: (id) => get(`/public/teams/${id}`),
@@ -38,9 +40,12 @@ export const publicApi = {
   fixtures: (params) => get("/public/fixtures", params),
   teamRankings: (season) => get("/public/rankings/teams", { season }),
   playerRankings: (category, season) => get("/public/rankings/players", { category, season }),
+  players: (params) => get("/public/players", params),
   player: (id) => get(`/public/players/${id}`),
   ratings: (category, season) => get("/public/rankings/ratings", { category, season }),
   awards: (season) => get("/public/awards", { season }),
+  monthlyCards: (params) => get("/public/monthly-cards", params),
+  achievementsSummary: () => get("/public/achievements/summary"),
   sponsors: (placement) => get("/public/sponsors", { placement }),
 };
 
@@ -94,8 +99,15 @@ export const teamNewsApi = {
   rankings: (season) => get("/team-admin/rankings", { season }),
   notifications: (params) => get("/team-admin/notifications", params),
   markRead: (ids) => run(axiosInstance.post("/team-admin/notifications/read", { ids })),
+  clearNotifications: () => run(axiosInstance.delete("/team-admin/notifications")),
+  deleteNotification: (id) => run(axiosInstance.delete(`/team-admin/notifications/${id}`)),
   announcements: () => get("/team-admin/announcements"),
+  monthlySpotlight: () => get("/team-admin/monthly-spotlight"),
+  achievements: () => get("/team-admin/achievements"),
   overview: () => get("/team-admin/overview"),
+  updateProfile: (body) => run(axiosInstance.put("/team-admin/profile", body)),
+  updatePassword: (body) => run(axiosInstance.put("/team-admin/password", body)),
+  seasonSchedule: (params) => get("/team-admin/season-schedule", params),
 };
 
 /** The association head (master admin login). */
@@ -125,9 +137,40 @@ export const associationApi = {
   publishAwards: (season) => run(masterAxios.post("/association/awards/publish", { season })),
   unpublishAwards: (season) => run(masterAxios.post("/association/awards/unpublish", { season })),
 
+  monthlyCardSeasons: () => masterGet("/association/monthly-cards/seasons"),
+  monthlyCardSettings: () => masterGet("/association/monthly-cards/settings"),
+  saveMonthlyCardSettings: (body) => run(masterAxios.put("/association/monthly-cards/settings", body)),
+  announceMonthlyCards: (body) => run(masterAxios.post("/association/monthly-cards/announce", body)),
+  monthlyCards: (params) => masterGet("/association/monthly-cards", params),
+  monthlyCardSuggestions: (params) => masterGet("/association/monthly-cards/suggestions", params),
+  saveMonthlyCard: (body) => run(masterAxios.post("/association/monthly-cards", body)),
+  publishMonthlyCards: (body) => run(masterAxios.post("/association/monthly-cards/publish-month", body)),
+  setMonthlyCardStatus: (id, status) => run(masterAxios.patch(`/association/monthly-cards/${id}/status`, { status })),
+  deleteMonthlyCard: (id) => run(masterAxios.delete(`/association/monthly-cards/${id}`)),
+
   sponsors: () => masterGet("/association/sponsors"),
   saveSponsor: (id, form) => run(id ? masterAxios.put(`/association/sponsors/${id}`, form, multipart) : masterAxios.post("/association/sponsors", form, multipart)),
   removeSponsor: (id) => run(masterAxios.delete(`/association/sponsors/${id}`)),
+
+  homeSlides: () => masterGet("/association/home-slides"),
+  saveHomeSlide: (id, form) => run(id ? masterAxios.put(`/association/home-slides/${id}`, form, multipart) : masterAxios.post("/association/home-slides", form, multipart)),
+  deleteHomeSlide: (id) => run(masterAxios.delete(`/association/home-slides/${id}`)),
+  noticeTicker: () => masterGet("/association/notice-ticker"),
+  saveNoticeTicker: (body) => run(masterAxios.put("/association/notice-ticker", body)),
+
+  backups: () => masterGet("/association/backups"),
+  runBackup: () => run(masterAxios.post("/association/backups")),
+  deleteBackup: (id) => run(masterAxios.delete(`/association/backups/${id}`)),
+  downloadBackupSql: async (id) => {
+    const res = await masterAxios.get(`/association/backups/${id}/sql`, { responseType: "blob" });
+    return res.data;
+  },
+
+  bulkEntryTournaments: () => masterGet("/association/bulk-entry/tournaments"),
+  bulkEntryTeams: (tournamentId) => masterGet(`/association/bulk-entry/tournaments/${tournamentId}/teams`),
+  bulkApplyTeams: (tournamentId, body) => run(masterAxios.post(`/association/bulk-entry/tournaments/${tournamentId}/apply`, body)),
+  bulkRemoveParticipant: (tournamentId, teamId) =>
+    run(masterAxios.delete(`/association/bulk-entry/tournaments/${tournamentId}/participants/${teamId}`)),
 
   dashboard: () => masterGet("/association/dashboard"),
   hosts: () => masterGet("/association/hosts"),
@@ -135,6 +178,9 @@ export const associationApi = {
   teams: (q) => masterGet("/association/teams", { q }),
   players: (params) => masterGet("/association/players", params),
   schedules: (params) => masterGet("/association/schedules", params),
+  revokeBadge: (body) => run(masterAxios.post("/association/badges/revoke", body)),
+  restoreBadge: (body) => run(masterAxios.post("/association/badges/restore", body)),
+  updatePassword: (body) => run(masterAxios.put("/master-admin/password", body)),
 };
 
 const multipart = { headers: { "Content-Type": "multipart/form-data" } };

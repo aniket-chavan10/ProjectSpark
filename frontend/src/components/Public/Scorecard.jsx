@@ -1,97 +1,185 @@
 import { Link } from "react-router-dom";
-import { Td, Th, TableWrap } from "./ui";
+import MonthlyStarBadge from "./MonthlyStarBadge";
+import { TeamName } from "./ui";
 
-// The scorecard of a finished match: batting with how each was out, bowling, extras, fall of wickets.
+// Crisp, mobile-friendly cricket scorecard (ESPNcricinfo / Cricbuzz style).
 export default function Scorecard({ innings }) {
-  if (!innings || !innings.length) return <p className="text-sm text-slate-500">No scorecard.</p>;
+  if (!innings || !innings.length) {
+    return (
+      <div className="rounded-2xl border border-dashed border-ink-200 bg-white px-4 py-8 text-center text-sm text-ink-500">
+        No scorecard available yet.
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-8">
-      {innings.map((inn) => (
-        <section key={inn.inningId} aria-label={`${inn.teamName} innings`}>
-          <div className="mb-2 flex items-baseline justify-between gap-3">
-            <h3 className="text-base font-bold text-slate-900">{inn.teamName}</h3>
-            <span className="text-lg font-extrabold tabular-nums text-slate-900">
-              {inn.runs}/{inn.wickets} <span className="text-sm font-medium text-slate-500">({inn.overs} ov)</span>
-            </span>
-          </div>
+    <div className="space-y-6">
+      {innings.map((inn) => {
+        const started =
+          (inn.batting && inn.batting.length > 0) ||
+          (inn.bowling && inn.bowling.length > 0) ||
+          (Number(inn.runs) || 0) > 0 ||
+          (Number(inn.wickets) || 0) > 0 ||
+          (inn.overs && inn.overs !== "0.0");
 
-          <TableWrap>
-            <thead className="bg-slate-50">
-              <tr>
-                <Th>Batter</Th>
-                <Th>How out</Th>
-                <Th right>R</Th>
-                <Th right>B</Th>
-                <Th right>4s</Th>
-                <Th right>6s</Th>
-                <Th right>SR</Th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {inn.batting.map((b) => (
-                <tr key={b.playerId}>
-                  <Td bold>
-                    <Link to={`/players/${b.playerId}`} className="hover:text-emerald-700 hover:underline">
-                      {b.name}
-                    </Link>
-                  </Td>
-                  <Td className="text-slate-500">{b.howOut}</Td>
-                  <Td right bold>{b.runs}</Td>
-                  <Td right>{b.balls}</Td>
-                  <Td right>{b.fours}</Td>
-                  <Td right>{b.sixes}</Td>
-                  <Td right>{b.strikeRate}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </TableWrap>
-          <p className="mt-2 text-sm text-slate-600">
-            <span className="font-semibold">Extras:</span> {inn.extras.total} (wd {inn.extras.wides}, nb {inn.extras.noBalls}, b {inn.extras.byes}, lb {inn.extras.legByes})
-          </p>
-          {inn.didNotBat && inn.didNotBat.length > 0 && (
-            <p className="mt-1 text-sm text-slate-600">
-              <span className="font-semibold">Did not bat:</span> {inn.didNotBat.map((p) => p.name).join(", ")}
-            </p>
-          )}
+        return (
+          <section key={inn.inningId} aria-label={`${inn.teamName} innings`} className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-card">
+            {/* Innings header bar */}
+            <div className="flex items-center justify-between gap-3 bg-ink-950 px-4 py-3 text-white sm:px-5">
+              <div className="min-w-0">
+                <h3 className="truncate font-display text-lg font-extrabold uppercase tracking-wide sm:text-xl">
+                  <TeamName name={inn.teamName} />
+                </h3>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300">
+                  {inn.inningsNumber === 1 ? "1st Innings" : inn.inningsNumber === 2 ? "2nd Innings" : `Innings ${inn.inningsNumber}`}
+                </p>
+              </div>
+              {started ? (
+                <div className="shrink-0 text-right tabular-nums">
+                  <span className="font-display text-2xl font-extrabold leading-none sm:text-3xl">
+                    {inn.runs}/{inn.wickets}
+                  </span>
+                  <span className="ml-1.5 text-xs font-semibold text-ink-300 sm:text-sm">({inn.overs} ov)</span>
+                </div>
+              ) : (
+                <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-ink-200">
+                  Yet to bat
+                </span>
+              )}
+            </div>
 
-          <div className="mt-4">
-            <TableWrap>
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>Bowler</Th>
-                  <Th right>O</Th>
-                  <Th right>M</Th>
-                  <Th right>R</Th>
-                  <Th right>W</Th>
-                  <Th right>Econ</Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {inn.bowling.map((b) => (
-                  <tr key={b.playerId}>
-                    <Td bold>
-                      <Link to={`/players/${b.playerId}`} className="hover:text-emerald-700 hover:underline">
-                        {b.name}
-                      </Link>
-                    </Td>
-                    <Td right>{b.overs}</Td>
-                    <Td right>{b.maidens}</Td>
-                    <Td right>{b.runs}</Td>
-                    <Td right bold>{b.wickets}</Td>
-                    <Td right>{b.economy}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </TableWrap>
-          </div>
+            {!started ? (
+              <div className="px-4 py-5 text-sm text-ink-500 sm:px-5">
+                {inn.didNotBat && inn.didNotBat.length > 0 ? (
+                  <>
+                    <span className="font-bold text-ink-700">Squad:</span> {inn.didNotBat.map((p) => p.name).join(", ")}
+                  </>
+                ) : (
+                  "Innings has not started yet."
+                )}
+              </div>
+            ) : (
+              <div>
+                {/* Batting table */}
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-ink-100">
+                    <thead className="bg-ink-50 text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                      <tr>
+                        <th className="whitespace-nowrap px-3.5 py-2.5 text-left sm:px-5">Batter</th>
+                        <th className="hidden whitespace-nowrap px-3 py-2.5 text-left sm:table-cell">Dismissal</th>
+                        <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">R</th>
+                        <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">B</th>
+                        <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">4s</th>
+                        <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">6s</th>
+                        <th className="whitespace-nowrap px-3 py-2.5 text-right sm:px-5">SR</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink-100 text-xs sm:text-sm">
+                      {inn.batting.map((b) => {
+                        const notOut = /^not out/i.test(String(b.howOut || ""));
+                        return (
+                          <tr key={b.playerId} className="hover:bg-ink-50/70">
+                            <td className="min-w-[140px] max-w-[190px] px-3.5 py-2.5 sm:max-w-none sm:px-5">
+                              <Link
+                                to={`/players/${b.playerId}`}
+                                className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-bold text-ink-950 hover:text-spark-700 hover:underline"
+                              >
+                                <span className="truncate">{b.name}</span>
+                                <MonthlyStarBadge playerId={b.playerId} compact />
+                              </Link>
+                              {/* On mobile, show dismissal neatly beneath the batter name so columns never wrap */}
+                              {b.howOut && (
+                                <span className={`mt-0.5 block truncate text-[11px] sm:hidden ${notOut ? "font-semibold text-emerald-700" : "text-ink-500"}`}>
+                                  {b.howOut}
+                                </span>
+                              )}
+                            </td>
+                            <td className={`hidden whitespace-nowrap px-3 py-2.5 sm:table-cell ${notOut ? "font-semibold text-emerald-700" : "text-ink-500"}`}>
+                              {b.howOut || ""}
+                            </td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right font-bold tabular-nums text-ink-950 sm:px-3">{b.runs}</td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-ink-600 sm:px-3">{b.balls}</td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-ink-600 sm:px-3">{b.fours}</td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-ink-600 sm:px-3">{b.sixes}</td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-600 sm:px-5">{b.strikeRate}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
 
-          {inn.fallOfWickets && inn.fallOfWickets.length > 0 && (
-            <p className="mt-3 text-sm text-slate-600">
-              <span className="font-semibold">Fall of wickets:</span> {inn.fallOfWickets.map((f) => `${f.wicketNumber}-${f.score} (${f.playerName}, ${f.over} ov)`).join(", ")}
-            </p>
-          )}
-        </section>
-      ))}
+                {/* Extras & Did not bat */}
+                <div className="space-y-1.5 border-t border-ink-100 bg-ink-50/50 px-3.5 py-3 text-xs text-ink-600 sm:px-5 sm:text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <span className="font-bold text-ink-800">Extras:</span> {inn.extras.total}{" "}
+                      <span className="text-ink-500">
+                        (wd {inn.extras.wides}, nb {inn.extras.noBalls}, b {inn.extras.byes}, lb {inn.extras.legByes})
+                      </span>
+                    </span>
+                    <span className="font-bold tabular-nums text-ink-900">
+                      Total: {inn.runs}/{inn.wickets} ({inn.overs} ov)
+                    </span>
+                  </div>
+                  {inn.didNotBat && inn.didNotBat.length > 0 && (
+                    <p className="leading-relaxed">
+                      <span className="font-bold text-ink-800">{inn.status === "completed" ? "Did not bat:" : "Yet to bat:"}</span>{" "}
+                      {inn.didNotBat.map((p) => p.name).join(", ")}
+                    </p>
+                  )}
+                </div>
+
+                {/* Bowling table */}
+                {inn.bowling && inn.bowling.length > 0 && (
+                  <div className="overflow-x-auto border-t border-ink-200">
+                    <table className="min-w-full divide-y divide-ink-100">
+                      <thead className="bg-ink-50 text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                        <tr>
+                          <th className="whitespace-nowrap px-3.5 py-2.5 text-left sm:px-5">Bowler</th>
+                          <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">O</th>
+                          <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">M</th>
+                          <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">R</th>
+                          <th className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">W</th>
+                          <th className="whitespace-nowrap px-3 py-2.5 text-right sm:px-5">Econ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ink-100 text-xs sm:text-sm">
+                        {inn.bowling.map((b) => (
+                          <tr key={b.playerId} className="hover:bg-ink-50/70">
+                            <td className="min-w-[140px] max-w-[190px] px-3.5 py-2.5 sm:max-w-none sm:px-5">
+                              <Link
+                                to={`/players/${b.playerId}`}
+                                className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-bold text-ink-950 hover:text-spark-700 hover:underline"
+                              >
+                                <span className="truncate">{b.name}</span>
+                                <MonthlyStarBadge playerId={b.playerId} compact />
+                              </Link>
+                            </td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-ink-600 sm:px-3">{b.overs}</td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-ink-600 sm:px-3">{b.maidens}</td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-ink-600 sm:px-3">{b.runs}</td>
+                            <td className="whitespace-nowrap px-2 py-2.5 text-right font-bold tabular-nums text-ink-950 sm:px-3">{b.wickets}</td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-600 sm:px-5">{b.economy}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Fall of wickets */}
+                {inn.fallOfWickets && inn.fallOfWickets.length > 0 && (
+                  <div className="border-t border-ink-100 px-3.5 py-3 text-xs leading-relaxed text-ink-600 sm:px-5 sm:text-sm">
+                    <span className="font-bold text-ink-800">Fall of wickets:</span>{" "}
+                    {inn.fallOfWickets.map((f) => `${f.wicketNumber}-${f.score} (${f.playerName}, ${f.over} ov)`).join(" · ")}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

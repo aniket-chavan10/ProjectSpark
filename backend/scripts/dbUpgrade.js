@@ -246,6 +246,125 @@ const steps = [
       return "view dropped";
     },
   },
+  {
+    title: "players_core cricket profile columns (name parts, role, batting/bowling styles, dob, bio)",
+    async run() {
+      if (!(await hasTable("players_core"))) return "players_core missing - skipped";
+      const cols = [
+        ["first_name", "VARCHAR(60) NULL"],
+        ["middle_name", "VARCHAR(60) NULL"],
+        ["last_name", "VARCHAR(60) NULL"],
+        ["date_of_birth", "DATE NULL"],
+        ["playing_role", "VARCHAR(30) NULL"],
+        ["batting_style", "VARCHAR(20) NULL"],
+        ["bowling_arm", "VARCHAR(20) NULL"],
+        ["bowling_style", "VARCHAR(40) NULL"],
+        ["batting_position", "VARCHAR(30) NULL"],
+        ["is_wicket_keeper", "TINYINT(1) NOT NULL DEFAULT 0"],
+        ["jersey_number", "SMALLINT UNSIGNED NULL"],
+        ["city", "VARCHAR(80) NULL"],
+        ["bio", "VARCHAR(400) NULL"],
+      ];
+      const added = [];
+      for (const [col, def] of cols) {
+        if (await colInfo("players_core", col)) continue;
+        await exec(`ALTER TABLE players_core ADD COLUMN ${Q(col)} ${def}`);
+        added.push(col);
+      }
+      return added.length ? `${DRY ? "would add" : "added"}: ${added.join(", ")}` : ALREADY;
+    },
+  },
+  {
+    title: "squad tables: vice-captain and default team squad columns",
+    async run() {
+      const plan = [
+        ["teams_squad", "batting_order", "TINYINT UNSIGNED NULL"],
+        ["teams_squad", "jersey_number", "SMALLINT UNSIGNED NULL"],
+        ["teams_squad", "is_captain", "TINYINT(1) NOT NULL DEFAULT 0"],
+        ["teams_squad", "is_vice_captain", "TINYINT(1) NOT NULL DEFAULT 0"],
+        ["teams_squad", "is_keeper", "TINYINT(1) NOT NULL DEFAULT 0"],
+        ["tournament_squads", "is_vice_captain", "TINYINT(1) NOT NULL DEFAULT 0"],
+        ["match_squads", "is_vice_captain", "TINYINT(1) NOT NULL DEFAULT 0"],
+      ];
+      const added = [];
+      for (const [tbl, col, def] of plan) {
+        if (!(await hasTable(tbl)) || (await colInfo(tbl, col))) continue;
+        await exec(`ALTER TABLE ${Q(tbl)} ADD COLUMN ${Q(col)} ${def}`);
+        added.push(`${tbl}.${col}`);
+      }
+      return added.length ? `${DRY ? "would add" : "added"}: ${added.join(", ")}` : ALREADY;
+    },
+  },
+  {
+    title: "tournament_matches / matches bowling quota columns",
+    async run() {
+      const added = [];
+      for (const [tbl, col, def] of [
+        ["tournament_matches", "max_overs_per_bowler", "TINYINT UNSIGNED NULL AFTER overs"],
+        ["tournament_matches", "max_bowlers_at_max", "TINYINT UNSIGNED NULL AFTER max_overs_per_bowler"],
+        ["matches", "max_overs_per_bowler", "TINYINT UNSIGNED NULL AFTER total_overs"],
+        ["matches", "max_bowlers_at_max", "TINYINT UNSIGNED NULL AFTER max_overs_per_bowler"],
+      ]) {
+        if (!(await hasTable(tbl)) || (await colInfo(tbl, col))) continue;
+        await exec(`ALTER TABLE ${Q(tbl)} ADD COLUMN ${Q(col)} ${def}`);
+        added.push(`${tbl}.${col}`);
+      }
+      return added.length ? `${DRY ? "would add" : "added"}: ${added.join(", ")}` : ALREADY;
+    },
+  },
+  {
+    title: "admins.must_change_password (first-login password change)",
+    async run() {
+      if (!(await hasTable("admins")) || (await colInfo("admins", "must_change_password"))) return ALREADY;
+      await exec("ALTER TABLE admins ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0 AFTER is_organizer");
+      return DRY ? "would add: admins.must_change_password" : "added: admins.must_change_password";
+    },
+  },
+  {
+    title: "admins.profile_picture (team admin avatar)",
+    async run() {
+      if (!(await hasTable("admins")) || (await colInfo("admins", "profile_picture"))) return ALREADY;
+      await exec("ALTER TABLE admins ADD COLUMN profile_picture VARCHAR(255) NULL AFTER phone");
+      return DRY ? "would add: admins.profile_picture" : "added: admins.profile_picture";
+    },
+  },
+  {
+    title: "teams profile & social links columns",
+    async run() {
+      const added = [];
+      for (const [col, def] of [
+        ["cover_image", "VARCHAR(255) NULL AFTER logo"],
+        ["tagline", "VARCHAR(120) NULL AFTER cover_image"],
+        ["bio", "VARCHAR(500) NULL AFTER tagline"],
+        ["home_ground", "VARCHAR(160) NULL AFTER bio"],
+        ["founded_year", "SMALLINT UNSIGNED NULL AFTER home_ground"],
+        ["instagram_url", "VARCHAR(255) NULL AFTER founded_year"],
+        ["youtube_url", "VARCHAR(255) NULL AFTER instagram_url"],
+        ["facebook_url", "VARCHAR(255) NULL AFTER youtube_url"],
+        ["contact_phone", "VARCHAR(20) NULL AFTER facebook_url"],
+      ]) {
+        if (!(await hasTable("teams")) || (await colInfo("teams", col))) continue;
+        await exec(`ALTER TABLE ${Q("teams")} ADD COLUMN ${Q(col)} ${def}`);
+        added.push(`teams.${col}`);
+      }
+      return added.length ? `${DRY ? "would add" : "added"}: ${added.join(", ")}` : ALREADY;
+    },
+  },
+  {
+    title: "monthly_cards support for best_team (nullable player_id + ENUM value)",
+    async run() {
+      if (!(await hasTable("monthly_cards"))) return ALREADY;
+      const cat = await colInfo("monthly_cards", "category");
+      const pid = await colInfo("monthly_cards", "player_id");
+      const needsCat = cat && !String(cat.COLUMN_TYPE).includes("best_team");
+      const needsPid = pid && String(pid.IS_NULLABLE).toUpperCase() !== "YES";
+      if (!needsCat && !needsPid) return ALREADY;
+      await exec(
+        "ALTER TABLE `monthly_cards` MODIFY COLUMN `category` ENUM('best_batsman','best_bowler','best_allrounder','best_fielder','best_team') NOT NULL, MODIFY COLUMN `player_id` INT NULL"
+      );
+      return DRY ? "would update monthly_cards.category & player_id" : "updated monthly_cards for best_team";
+    },
+  },
 ];
 
 /* --------------------------------------------------------------------------------------------- */

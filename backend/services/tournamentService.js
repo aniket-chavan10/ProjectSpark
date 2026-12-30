@@ -1,5 +1,35 @@
 const db = require("../dbconfigure");
+const { ScoringError } = require("../utils/errors");
 
+/** A hosting team may edit a tournament until 2 days after its reserved end_date (inclusive). */
+const LOCK_GRACE_DAYS = 2;
+const LOCK_MESSAGE = `This tournament is locked (more than ${LOCK_GRACE_DAYS} days past its reserved dates) and can no longer be changed.`;
+
+exports.assertTournamentEditable = async (tournamentId) => {
+  const [[row]] = await db.query(
+    `SELECT COALESCE(s.end_date, t.end_date) AS end_date,
+            (COALESCE(s.end_date, t.end_date) IS NOT NULL AND CURDATE() > DATE_ADD(COALESCE(s.end_date, t.end_date), INTERVAL ? DAY)) AS is_locked
+     FROM tournaments t
+     LEFT JOIN tentative_tournament_schedules s ON s.id = t.tentative_id
+     WHERE t.id = ? LIMIT 1`,
+    [LOCK_GRACE_DAYS, tournamentId]
+  );
+  if (row && Number(row.is_locked) === 1) {
+    throw new ScoringError(LOCK_MESSAGE, 403);
+  }
+};
+
+exports.assertScheduleEditable = async (tentativeId) => {
+  const [[row]] = await db.query(
+    `SELECT end_date,
+            (end_date IS NOT NULL AND CURDATE() > DATE_ADD(end_date, INTERVAL ? DAY)) AS is_locked
+     FROM tentative_tournament_schedules WHERE id = ? LIMIT 1`,
+    [LOCK_GRACE_DAYS, tentativeId]
+  );
+  if (row && Number(row.is_locked) === 1) {
+    throw new ScoringError(LOCK_MESSAGE, 403);
+  }
+};
 
 exports.getTournamentsByOrganizer = async (organizerAdminId) => {
   const [rows] = await db.query(
@@ -7,6 +37,10 @@ exports.getTournamentsByOrganizer = async (organizerAdminId) => {
         s.id AS schedule_id,
         s.start_date,
         s.end_date,
+        DATE_FORMAT(s.start_date, '%Y-%m-%d') AS start_date_str,
+        DATE_FORMAT(s.end_date, '%Y-%m-%d') AS end_date_str,
+        DATE_FORMAT(DATE_ADD(s.end_date, INTERVAL ? DAY), '%Y-%m-%d') AS editable_until,
+        (s.end_date IS NOT NULL AND CURDATE() > DATE_ADD(s.end_date, INTERVAL ? DAY)) AS is_locked,
         s.status AS schedule_status,
         t.id AS tournament_id,
         t.name,
@@ -18,9 +52,9 @@ exports.getTournamentsByOrganizer = async (organizerAdminId) => {
      WHERE s.organizer_admin_id = ?
        AND s.status IN ('pending', 'allocated')
      ORDER BY s.start_date ASC`,
-    [organizerAdminId]
+    [LOCK_GRACE_DAYS, LOCK_GRACE_DAYS, organizerAdminId]
   );
-  return rows;
+  return rows.map((r) => ({ ...r, is_locked: Number(r.is_locked) === 1 }));
 };
 
 
@@ -166,11 +200,15 @@ exports.getScheduledMatchesByTournament = async (tournamentId) => {
        DATE_FORMAT(tm.match_date, '%Y-%m-%d') AS match_date_str,
        DATE_FORMAT(tm.match_time, '%H:%i') AS start_time_str,
        tm.overs,
+       tm.max_overs_per_bowler,
+       tm.max_bowlers_at_max,
        tm.duration_minutes,
        tm.venue,
        tm.winner_team_id,
        t.team_name AS winner_team_name,
        tm.status,
+       m.player_of_match_id,
+       potm.players_name AS potm_name,
        tm.dependent_match1_id,
        tm.dependent_match1_type,
        tm.dependent_match2_id,
@@ -181,6 +219,8 @@ exports.getScheduledMatchesByTournament = async (tournamentId) => {
      LEFT JOIN teams t ON tm.winner_team_id = t.id
      LEFT JOIN teams t1 ON tm.team1_id = t1.id
      LEFT JOIN teams t2 ON tm.team2_id = t2.id
+     LEFT JOIN matches m ON m.match_id = tm.match_id
+     LEFT JOIN players_core potm ON potm.player_id = m.player_of_match_id
      WHERE tm.tournament_id = ?
      ORDER BY tm.match_no ASC`,
     [tournamentId]

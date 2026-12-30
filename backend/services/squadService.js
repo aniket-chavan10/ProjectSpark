@@ -1,11 +1,13 @@
-// A team declares a squad for a tournament: a playing XI (in batting order) and up to 4 reserves. For any single
-// match the team can change it until that match's toss; at the toss the squads of both teams are frozen.
+// A team keeps a default squad (playing XI + up to 4 reserves) anytime, even before entering a tournament.
+// For a tournament it can declare a tournament squad (pre-filled from its default squad), and for any single
+// match it can change it until that match's toss; at the toss the squads of both teams are frozen.
 // Every function works on ONE team (the logged-in team admin's); the team is never taken from the request body.
 
 const db = require("../dbconfigure");
 const { ScoringError } = require("../utils/errors");
+const notificationService = require("./notificationService");
 
-const LIMITS = { playingMax: 11, playingMin: 2, reservesMax: 4 };
+const LIMITS = { playingMax: 11, playingMin: 11, reservesMax: 4 };
 
 const isBanned = (p, now = new Date()) => !!p.is_banned && (!p.banned_until || new Date(p.banned_until) > now);
 
@@ -23,7 +25,7 @@ const toIds = (list, name) => {
 
 /**
  * Check a squad against the rules and return it in the shape that is stored.
- * @param input   { playing: [playerId...] (batting order), reserves: [playerId...], captainId, keeperId, jerseys: { playerId: n } }
+ * @param input   { playing: [playerId...] (batting order), reserves: [playerId...], captainId, viceCaptainId, keeperId, jerseys: { playerId: n } }
  * @param players the team's players (rows of players_core)
  */
 function validateSquad(input, players) {
@@ -33,7 +35,7 @@ function validateSquad(input, players) {
 
   if (new Set(all).size !== all.length) throw new ScoringError("A player can only be in the squad once (playing or reserve)");
   if (playing.length > LIMITS.playingMax) throw new ScoringError(`The playing XI can have at most ${LIMITS.playingMax} players`);
-  if (playing.length < LIMITS.playingMin) throw new ScoringError(`Choose at least ${LIMITS.playingMin} players for the playing XI`);
+  if (playing.length < LIMITS.playingMin) throw new ScoringError(`Select all ${LIMITS.playingMin} players for the playing XI`);
   if (reserves.length > LIMITS.reservesMax) throw new ScoringError(`You can name at most ${LIMITS.reservesMax} reserves`);
 
   const byId = Object.fromEntries(players.map((p) => [Number(p.player_id), p]));
@@ -44,8 +46,11 @@ function validateSquad(input, players) {
   });
 
   const captainId = input.captainId ? Number(input.captainId) : null;
+  const viceCaptainId = input.viceCaptainId ? Number(input.viceCaptainId) : null;
   const keeperId = input.keeperId ? Number(input.keeperId) : null;
   if (captainId && !playing.includes(captainId)) throw new ScoringError("The captain must be in the playing XI");
+  if (viceCaptainId && !playing.includes(viceCaptainId)) throw new ScoringError("The vice-captain must be in the playing XI");
+  if (captainId && viceCaptainId && captainId === viceCaptainId) throw new ScoringError("The captain and vice-captain must be different players");
   if (keeperId && !playing.includes(keeperId)) throw new ScoringError("The wicket-keeper must be in the playing XI");
 
   const jerseys = input.jerseys || {};
@@ -60,8 +65,24 @@ function validateSquad(input, players) {
   if (new Set(used).size !== used.length) throw new ScoringError("Two players have the same jersey number");
 
   return [
-    ...playing.map((id, i) => ({ playerId: id, role: "playing", order: i + 1, jersey: jerseyOf(id), captain: id === captainId, keeper: id === keeperId })),
-    ...reserves.map((id) => ({ playerId: id, role: "reserve", order: null, jersey: jerseyOf(id), captain: false, keeper: false })),
+    ...playing.map((id, i) => ({
+      playerId: id,
+      role: "playing",
+      order: i + 1,
+      jersey: jerseyOf(id),
+      captain: id === captainId,
+      viceCaptain: id === viceCaptainId,
+      keeper: id === keeperId,
+    })),
+    ...reserves.map((id) => ({
+      playerId: id,
+      role: "reserve",
+      order: null,
+      jersey: jerseyOf(id),
+      captain: false,
+      viceCaptain: false,
+      keeper: false,
+    })),
   ];
 }
 
@@ -69,22 +90,43 @@ function validateSquad(input, players) {
 
 const loadPlayers = async (conn, teamId) => {
   const [rows] = await conn.query(
-    `SELECT player_id, players_name, mobile_number, profile_picture, is_banned, banned_until FROM players_core WHERE team_id = ? ORDER BY players_name`,
+    `SELECT player_id, players_name, mobile_number, profile_picture, is_banned, banned_until,
+            playing_role, batting_style, bowling_style, jersey_number, is_wicket_keeper
+     FROM players_core WHERE team_id = ? ORDER BY players_name`,
     [teamId]
   );
   return rows;
 };
 
 const playerCards = (rows) =>
-  rows.map((p) => ({ id: Number(p.player_id), name: p.players_name, mobile: p.mobile_number || null, photo: p.profile_picture || null, banned: isBanned(p) }));
+  rows.map((p) => ({
+    id: Number(p.player_id),
+    name: p.players_name,
+    mobile: p.mobile_number || null,
+    photo: p.profile_picture || null,
+    banned: isBanned(p),
+    role: p.playing_role || null,
+    battingStyle: p.batting_style || null,
+    bowlingStyle: p.bowling_style || null,
+    defaultJersey: p.jersey_number ?? null,
+    isKeeperProfile: !!p.is_wicket_keeper,
+  }));
 
 // rows of a squad table -> what the editor and the app use
 const toSquad = (rows) => {
   const sorted = [...rows].sort((a, b) => (a.batting_order || 99) - (b.batting_order || 99) || a.player_id - b.player_id);
   const playing = sorted.filter((r) => r.role === "playing");
   return {
-    playing: playing.map((r) => ({ playerId: Number(r.player_id), jersey: r.jersey_number ?? null, isCaptain: !!r.is_captain, isKeeper: !!r.is_keeper })),
-    reserves: sorted.filter((r) => r.role === "reserve").map((r) => ({ playerId: Number(r.player_id), jersey: r.jersey_number ?? null })),
+    playing: playing.map((r) => ({
+      playerId: Number(r.player_id),
+      jersey: r.jersey_number ?? null,
+      isCaptain: !!r.is_captain,
+      isViceCaptain: !!r.is_vice_captain,
+      isKeeper: !!r.is_keeper,
+    })),
+    reserves: sorted
+      .filter((r) => r.role === "reserve")
+      .map((r) => ({ playerId: Number(r.player_id), jersey: r.jersey_number ?? null })),
   };
 };
 
@@ -92,11 +134,25 @@ const fromSquad = (squad) => ({
   playing: squad.playing.map((p) => p.playerId),
   reserves: squad.reserves.map((p) => p.playerId),
   captainId: (squad.playing.find((p) => p.isCaptain) || {}).playerId || null,
+  viceCaptainId: (squad.playing.find((p) => p.isViceCaptain) || {}).playerId || null,
   keeperId: (squad.playing.find((p) => p.isKeeper) || {}).playerId || null,
-  jerseys: Object.fromEntries([...squad.playing, ...squad.reserves].filter((p) => p.jersey !== null && p.jersey !== undefined).map((p) => [p.playerId, p.jersey])),
+  jerseys: Object.fromEntries(
+    [...squad.playing, ...squad.reserves]
+      .filter((p) => p.jersey !== null && p.jersey !== undefined)
+      .map((p) => [p.playerId, p.jersey])
+  ),
 });
 
-const SQUAD_COLS = "player_id, role, batting_order, jersey_number, is_captain, is_keeper";
+const SQUAD_COLS = "player_id, role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper";
+
+async function teamRows(conn, teamId) {
+  const [rows] = await conn.query(
+    `SELECT player_id, IF(is_playing = 1, 'playing', 'reserve') AS role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper
+     FROM teams_squad WHERE team_id = ?`,
+    [teamId]
+  );
+  return rows;
+}
 
 async function tournamentRows(conn, tournamentId, teamId) {
   const [rows] = await conn.query(`SELECT ${SQUAD_COLS} FROM tournament_squads WHERE tournament_id = ? AND team_id = ?`, [tournamentId, teamId]);
@@ -106,6 +162,38 @@ async function tournamentRows(conn, tournamentId, teamId) {
 async function matchRows(conn, fixtureId, teamId) {
   const [rows] = await conn.query(`SELECT ${SQUAD_COLS} FROM match_squads WHERE tournament_match_id = ? AND team_id = ?`, [fixtureId, teamId]);
   return rows;
+}
+
+const captainIdOf = (rows) => {
+  const cap = (rows || []).find((r) => r.role === "playing" && !!r.is_captain);
+  return cap ? Number(cap.player_id) : null;
+};
+
+/** Notify every team in the News / Notifications tab when a team changes its captain (only for captain). */
+async function announceCaptainChange(conn, teamId, prevCaptainId, newCaptainId, players) {
+  if (!newCaptainId || Number(prevCaptainId || 0) === Number(newCaptainId)) return;
+  try {
+    const allIds = await notificationService.allTeamIds(conn);
+    if (!allIds.length) return;
+    const [[team]] = await conn.query(`SELECT team_name FROM teams WHERE id = ?`, [teamId]);
+    const teamName = (team && team.team_name) || `Team #${teamId}`;
+    const byId = Object.fromEntries(players.map((p) => [Number(p.player_id), p.players_name]));
+    const newName = byId[Number(newCaptainId)] || "Unknown player";
+    const oldName = prevCaptainId ? byId[Number(prevCaptainId)] : null;
+    const body = oldName
+      ? `${teamName} has changed their captain from ${oldName} to ${newName}.`
+      : `${teamName} has changed their captain. The new captain is ${newName}.`;
+    await notificationService.notifyTeams(conn, allIds, {
+      type: "captain_changed",
+      title: `${teamName} named ${newName} as captain`,
+      body,
+      link: null,
+      dedupeKey: `cap:${teamId}:${newCaptainId}:${Date.now()}`,
+    });
+  } catch (err) {
+    // never fail saving a squad just because the broadcast notification could not be written
+    console.error("Could not send captain change notification:", err.message);
+  }
 }
 
 async function loadTournament(conn, tournamentId, teamId) {
@@ -136,28 +224,22 @@ const matchLock = (f) => (f.match_id || (f.status && f.status !== "scheduled") ?
 
 const savePayload = (extra) => ({ limits: LIMITS, ...extra });
 
-/* ------------------------------ tournament squad ------------------------------ */
-
-exports.getTournamentSquad = async (tournamentId, teamId) => {
-  const tournament = await loadTournament(db, tournamentId, teamId);
-  const players = await loadPlayers(db, teamId);
-  const rows = await tournamentRows(db, tournamentId, teamId);
-  return savePayload({
-    scope: "tournament",
-    tournament: { id: tournament.id, name: tournament.name },
-    players: playerCards(players),
-    squad: toSquad(rows),
-    submitted: rows.some((r) => r.role === "playing"),
-    locked: null,
-  });
-};
-
 async function replaceRows(conn, table, keyCol, keyValue, teamId, squad) {
   await conn.query(`DELETE FROM ${table} WHERE ${keyCol} = ? AND team_id = ?`, [keyValue, teamId]);
   for (const r of squad) {
     await conn.query(
-      `INSERT INTO ${table} (${keyCol}, team_id, player_id, role, batting_order, jersey_number, is_captain, is_keeper) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [keyValue, teamId, r.playerId, r.role, r.order, r.jersey, r.captain ? 1 : 0, r.keeper ? 1 : 0]
+      `INSERT INTO ${table} (${keyCol}, team_id, player_id, role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [keyValue, teamId, r.playerId, r.role, r.order, r.jersey, r.captain ? 1 : 0, r.viceCaptain ? 1 : 0, r.keeper ? 1 : 0]
+    );
+  }
+}
+
+async function replaceTeamRows(conn, teamId, squad) {
+  await conn.query(`DELETE FROM teams_squad WHERE team_id = ?`, [teamId]);
+  for (const r of squad) {
+    await conn.query(
+      `INSERT INTO teams_squad (team_id, player_id, is_playing, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [teamId, r.playerId, r.role === "playing" ? 1 : 0, r.order, r.jersey, r.captain ? 1 : 0, r.viceCaptain ? 1 : 0, r.keeper ? 1 : 0]
     );
   }
 }
@@ -177,29 +259,84 @@ async function inTransaction(fn) {
   }
 }
 
+/* -------------------------------- team squad -------------------------------- */
+
+/** The team's own default squad — always editable, even before applying to any tournament. */
+exports.getTeamSquad = async (teamId) => {
+  const players = await loadPlayers(db, teamId);
+  const rows = await teamRows(db, teamId);
+  return savePayload({
+    scope: "team",
+    players: playerCards(players),
+    squad: toSquad(rows),
+    source: rows.length ? "team" : "none",
+    submitted: rows.some((r) => r.role === "playing"),
+    locked: null,
+  });
+};
+
+exports.saveTeamSquad = async (teamId, input) => {
+  const players = await loadPlayers(db, teamId);
+  const squad = validateSquad(input || {}, players);
+  const newCaptainId = input && input.captainId ? Number(input.captainId) : null;
+  await inTransaction(async (conn) => {
+    const prevRows = await teamRows(conn, teamId);
+    const prevCaptainId = captainIdOf(prevRows);
+    await replaceTeamRows(conn, teamId, squad);
+    await announceCaptainChange(conn, teamId, prevCaptainId, newCaptainId, players);
+  });
+  return exports.getTeamSquad(teamId);
+};
+
+/* ------------------------------ tournament squad ------------------------------ */
+
+exports.getTournamentSquad = async (tournamentId, teamId) => {
+  const tournament = await loadTournament(db, tournamentId, teamId);
+  const players = await loadPlayers(db, teamId);
+  const own = await tournamentRows(db, tournamentId, teamId);
+  const fallback = own.length ? [] : await teamRows(db, teamId);
+  const rows = own.length ? own : fallback;
+  return savePayload({
+    scope: "tournament",
+    tournament: { id: tournament.id, name: tournament.name },
+    players: playerCards(players),
+    squad: toSquad(rows),
+    source: own.length ? "tournament" : fallback.length ? "team" : "none",
+    submitted: own.some((r) => r.role === "playing"),
+    locked: null,
+  });
+};
+
 exports.saveTournamentSquad = async (tournamentId, teamId, input) => {
   await loadTournament(db, tournamentId, teamId);
   const players = await loadPlayers(db, teamId);
   const squad = validateSquad(input || {}, players);
-  await inTransaction((conn) => replaceRows(conn, "tournament_squads", "tournament_id", tournamentId, teamId, squad));
+  const newCaptainId = input && input.captainId ? Number(input.captainId) : null;
+  await inTransaction(async (conn) => {
+    const prevOwn = await tournamentRows(conn, tournamentId, teamId);
+    const prevCaptainId = captainIdOf(prevOwn.length ? prevOwn : await teamRows(conn, teamId));
+    await replaceRows(conn, "tournament_squads", "tournament_id", tournamentId, teamId, squad);
+    await announceCaptainChange(conn, teamId, prevCaptainId, newCaptainId, players);
+  });
   return exports.getTournamentSquad(tournamentId, teamId);
 };
 
 /* --------------------------------- one match --------------------------------- */
 
-/** The squad this team has for a match: its own for the match if it changed it, else the tournament squad. */
+/** The squad this team has for a match: its own for the match if it changed it, else the tournament squad, else its default team squad. */
 exports.getMatchSquad = async (fixtureId, teamId) => {
   const fixture = await loadFixture(db, fixtureId, teamId);
   const players = await loadPlayers(db, teamId);
   const own = await matchRows(db, fixtureId, teamId);
   const fromTournament = own.length ? [] : await tournamentRows(db, fixture.tournament_id, teamId);
-  const rows = own.length ? own : fromTournament;
+  const fromTeam = own.length || fromTournament.length ? [] : await teamRows(db, teamId);
+  const rows = own.length ? own : fromTournament.length ? fromTournament : fromTeam;
   return savePayload({
     scope: "match",
     match: { id: fixture.id, matchNo: fixture.match_no, stage: fixture.stage, group: fixture.group_name, date: fixture.match_date_str, time: fixture.start_time_str, status: fixture.status },
     players: playerCards(players),
     squad: toSquad(rows),
-    source: own.length ? "match" : fromTournament.length ? "tournament" : "none",
+    source: own.length ? "match" : fromTournament.length ? "tournament" : fromTeam.length ? "team" : "none",
     submitted: rows.some((r) => r.role === "playing"),
     locked: matchLock(fixture),
   });
@@ -211,7 +348,14 @@ exports.saveMatchSquad = async (fixtureId, teamId, input) => {
   if (lock) throw new ScoringError(lock, 409);
   const players = await loadPlayers(db, teamId);
   const squad = validateSquad(input || {}, players);
-  await inTransaction((conn) => replaceRows(conn, "match_squads", "tournament_match_id", fixtureId, teamId, squad));
+  const newCaptainId = input && input.captainId ? Number(input.captainId) : null;
+  await inTransaction(async (conn) => {
+    const prevOwn = await matchRows(conn, fixtureId, teamId);
+    const prevFrom = prevOwn.length ? prevOwn : await tournamentRows(conn, fixture.tournament_id, teamId);
+    const prevCaptainId = captainIdOf(prevFrom.length ? prevFrom : await teamRows(conn, teamId));
+    await replaceRows(conn, "match_squads", "tournament_match_id", fixtureId, teamId, squad);
+    await announceCaptainChange(conn, teamId, prevCaptainId, newCaptainId, players);
+  });
   return exports.getMatchSquad(fixtureId, teamId);
 };
 
@@ -273,7 +417,7 @@ exports.listMyMatches = async (tournamentId, teamId) => {
 
 /**
  * At the toss both squads are frozen into match_squads. A team that changed its XI for the match keeps that,
- * otherwise its tournament squad is copied, otherwise (older data) its playing XI from the old table.
+ * otherwise its tournament squad is copied, otherwise its default squad from teams_squad.
  * A team with nobody to play is refused so the match can never start without players.
  */
 exports.freezeMatchSquads = async (conn, fixtureId, tournamentId, teams) => {
@@ -284,11 +428,17 @@ exports.freezeMatchSquads = async (conn, fixtureId, tournamentId, teams) => {
     let rows = await tournamentRows(conn, tournamentId, team.id);
     if (!rows.some((r) => r.role === "playing")) {
       const [legacy] = await conn.query(
-        `SELECT p.player_id, 'playing' AS role, NULL AS batting_order, NULL AS jersey_number, 0 AS is_captain, 0 AS is_keeper
-         FROM teams_squad ts JOIN players_core p ON p.player_id = ts.player_id WHERE ts.team_id = ? AND ts.is_playing = 1`,
+        `SELECT p.player_id, IF(ts.is_playing = 1, 'playing', 'reserve') AS role,
+                ts.batting_order, ts.jersey_number, ts.is_captain, ts.is_vice_captain, ts.is_keeper
+         FROM teams_squad ts JOIN players_core p ON p.player_id = ts.player_id WHERE ts.team_id = ?`,
         [team.id]
       );
-      rows = legacy.map((r, i) => ({ ...r, batting_order: i + 1 }));
+      const playing = legacy.filter((r) => r.role === "playing");
+      const reserves = legacy.filter((r) => r.role !== "playing");
+      rows = [
+        ...playing.map((r, i) => ({ ...r, batting_order: r.batting_order ?? i + 1 })),
+        ...reserves,
+      ];
     }
     if (rows.filter((r) => r.role === "playing").length < LIMITS.playingMin) {
       throw new ScoringError(`${team.name || "A team"} has not named its playing XI yet. The team admin must choose it before the toss.`, 409);
@@ -296,8 +446,8 @@ exports.freezeMatchSquads = async (conn, fixtureId, tournamentId, teams) => {
     await conn.query(`DELETE FROM match_squads WHERE tournament_match_id = ? AND team_id = ?`, [fixtureId, team.id]);
     for (const r of rows) {
       await conn.query(
-        `INSERT INTO match_squads (tournament_match_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_keeper) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fixtureId, team.id, r.player_id, r.role, r.batting_order ?? null, r.jersey_number ?? null, r.is_captain ? 1 : 0, r.is_keeper ? 1 : 0]
+        `INSERT INTO match_squads (tournament_match_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fixtureId, team.id, r.player_id, r.role, r.batting_order ?? null, r.jersey_number ?? null, r.is_captain ? 1 : 0, r.is_vice_captain ? 1 : 0, r.is_keeper ? 1 : 0]
       );
     }
   }
@@ -309,10 +459,33 @@ exports.getFixtureSquads = async (conn, fixtureId, tournamentId, teams) => {
   for (const team of teams) {
     const own = await matchRows(conn, fixtureId, team.id);
     const rows = own.length ? own : await tournamentRows(conn, tournamentId, team.id);
-    const [players] = await conn.query(`SELECT player_id, players_name, profile_picture FROM players_core WHERE team_id = ?`, [team.id]);
+    const [players] = await conn.query(
+      `SELECT player_id, players_name, profile_picture, playing_role, batting_style, bowling_arm, bowling_style, batting_position, is_wicket_keeper
+       FROM players_core
+       WHERE team_id = ?`,
+      [team.id]
+    );
     const byId = Object.fromEntries(players.map((p) => [Number(p.player_id), p]));
     const squad = toSquad(rows);
-    const card = (r, role) => (byId[r.playerId] ? { player_id: r.playerId, players_name: byId[r.playerId].players_name, profile_picture: byId[r.playerId].profile_picture, jersey_number: r.jersey, is_captain: !!r.isCaptain, is_keeper: !!r.isKeeper, role } : null);
+    const card = (r, role) =>
+      byId[r.playerId]
+        ? {
+            player_id: r.playerId,
+            players_name: byId[r.playerId].players_name,
+            profile_picture: byId[r.playerId].profile_picture,
+            playing_role: byId[r.playerId].playing_role || null,
+            batting_style: byId[r.playerId].batting_style || null,
+            bowling_arm: byId[r.playerId].bowling_arm || null,
+            bowling_style: byId[r.playerId].bowling_style || null,
+            batting_position: byId[r.playerId].batting_position || null,
+            batting_order: r.order ?? null,
+            jersey_number: r.jersey,
+            is_captain: !!r.isCaptain,
+            is_vice_captain: !!r.isViceCaptain,
+            is_keeper: !!r.isKeeper || !!byId[r.playerId].is_wicket_keeper,
+            role,
+          }
+        : null;
     out[team.id] = {
       source: own.length ? "match" : rows.length ? "tournament" : "none",
       playing: squad.playing.map((r) => card(r, "playing")).filter(Boolean),

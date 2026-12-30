@@ -53,3 +53,15 @@ exports.markRead = async (teamId, ids) => {
   const [[count]] = await db.query(`SELECT COUNT(*) AS n FROM team_notifications WHERE team_id = ? AND read_at IS NULL`, [teamId]);
   return { unread: Number(count.n) };
 };
+
+/** Remove one notification (id) or clear all notifications for the logged-in team. */
+exports.remove = async (teamId, notificationId = null) => {
+  let res;
+  if (notificationId !== null && notificationId !== undefined) {
+    [res] = await db.query(`DELETE FROM team_notifications WHERE team_id = ? AND id = ?`, [teamId, Number(notificationId)]);
+  } else {
+    [res] = await db.query(`DELETE FROM team_notifications WHERE team_id = ?`, [teamId]);
+  }
+  const [[count]] = await db.query(`SELECT COUNT(*) AS n FROM team_notifications WHERE team_id = ? AND read_at IS NULL`, [teamId]);
+  return { deleted: res.affectedRows, unread: Number(count.n) };
+};

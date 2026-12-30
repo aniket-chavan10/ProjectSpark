@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import masterAdminApi from "../api/masterAdminApi";
 import { useAuth } from "../contexts/AuthContext";
 import AuthLayout, { AuthTabs } from "./layout/AuthLayout";
-import { LuArrowRight, LuEye, LuEyeOff, LuShieldCheck } from "react-icons/lu";
+import { LuArrowRight, LuEye, LuEyeOff } from "react-icons/lu";
 import { Alert, Button } from "./ui/kit";
 import { field, label } from "./ui/classes";
 
@@ -39,48 +39,35 @@ const MasterAdminLogin = () => {
   };
 
   return (
-    <AuthLayout
-      eyebrow="Master admin"
-      title="Association sign-in"
-      subtitle="Sign in with your association username."
-    >
+    <AuthLayout title="Sign in">
       <AuthTabs active="association" />
-      <div className="mb-6 flex items-center gap-3 rounded-2xl bg-ink-950 px-4 py-3 text-white">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-volt-400 to-indigo-500">
-          <LuShieldCheck className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <p className="text-xs text-ink-200">
-          <span className="block text-sm font-extrabold text-white">Restricted area</span>
-          Approve teams, plan the season, publish rankings and awards.
-        </p>
-      </div>
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         {error && <Alert tone="error">{error}</Alert>}
         <div>
           <label htmlFor="ma-user" className={label}>
             Username
           </label>
-          <input id="ma-user" type="text" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} className={field} />
+          <input id="ma-user" type="text" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} className={`${field} !h-11 !text-base sm:!text-sm`} placeholder="Enter username" />
         </div>
         <div>
           <label htmlFor="ma-pass" className={label}>
             Password
           </label>
           <div className="relative">
-            <input id="ma-pass" type={show ? "text" : "password"} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} pr-12`} />
+            <input id="ma-pass" type={show ? "text" : "password"} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} !h-11 pr-12 !text-base sm:!text-sm`} placeholder="Enter password" />
             <button
               type="button"
               onClick={() => setShow((v) => !v)}
               aria-label={show ? "Hide password" : "Show password"}
               aria-pressed={show}
-              className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-ink-400 transition hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spark-400"
+              className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-[#0b1f3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b1f3a]"
             >
               {show ? <LuEyeOff className="h-5 w-5" aria-hidden="true" /> : <LuEye className="h-5 w-5" aria-hidden="true" />}
             </button>
           </div>
         </div>
-        <Button type="submit" size="lg" busy={isSubmitting} className="w-full" iconRight={LuArrowRight}>
-          Sign in as master admin
+        <Button type="submit" size="lg" busy={isSubmitting} className="w-full !rounded-lg !bg-none !bg-[#0b1f3a] !text-white !shadow-none hover:!bg-[#071529] focus-visible:!ring-[#0b1f3a]" iconRight={LuArrowRight}>
+          Sign in
         </Button>
       </form>
     </AuthLayout>

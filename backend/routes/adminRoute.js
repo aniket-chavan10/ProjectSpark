@@ -5,6 +5,8 @@ const {
   getAllAdminsAndTeams,
   getAdminById,
   updateTeamLogo,
+  updateTeamCover,
+  updateAdminPhoto,
 } = require("../controllers/adminController");
 
 
@@ -23,5 +25,7 @@ router.get("/players", verifyAdminToken, getPlayersByTeam);
 
 // the team picture (shown on scorecards, rankings and the broadcast overlay)
 router.put("/teams/logo", verifyAdminToken, upload.safe("logo"), updateTeamLogo);
+router.put("/teams/cover", verifyAdminToken, upload.safe("cover"), updateTeamCover);
+router.put("/profile/photo", verifyAdminToken, upload.safe("photo"), updateAdminPhoto);
 
 module.exports = router;

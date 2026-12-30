@@ -418,6 +418,8 @@ exports.getLiveScoreboard = async (conn, matchId) => {
     tossWinnerId: match.toss_winner_id,
     tossDecision: match.toss_decision,
     maxOvers: MAX_OVERS,
+    maxOversPerBowler: match.max_overs_per_bowler != null ? Number(match.max_overs_per_bowler) : null,
+    maxBowlersAtMax: match.max_bowlers_at_max != null ? Number(match.max_bowlers_at_max) : null,
     targetScore: match.target_score,
     status: matchStatus,
     isSuperOver,

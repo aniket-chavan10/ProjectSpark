@@ -5,6 +5,7 @@ const db = require("../dbconfigure");
 const { ScoringError } = require("../utils/errors");
 const format = require("../utils/tournamentFormat");
 const rules = require("../utils/scheduleRules");
+const { cleanBowlingLimit } = require("../utils/cricketRules/bowlingRules");
 const fixtureNotifier = require("./fixtureNotifier");
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -49,7 +50,7 @@ async function assertOrganizer(conn, tournamentId, organizerAdminId) {
 async function loadSavedMatches(conn, tournamentId) {
   const [rows] = await conn.query(
     `SELECT id, match_id, match_no, stage, round_number, group_name, team1_id, team2_id, match_date, match_time,
-            overs, duration_minutes, venue, status, dependent_match1_id, dependent_match2_id
+            overs, max_overs_per_bowler, max_bowlers_at_max, duration_minutes, venue, status, dependent_match1_id, dependent_match2_id
      FROM tournament_matches WHERE tournament_id = ? ORDER BY match_no`,
     [tournamentId]
   );
@@ -124,17 +125,27 @@ exports.getSchedulePlan = async (tournamentId, organizerAdminId) => {
 
   let fixtures = null;
   let slots = null;
+  const savedBowlingLimits = {};
   if (saved.length) {
     fixtures = format.buildFixtures(groups, structure).matches;
     const byNo = Object.fromEntries(saved.map((m) => [m.match_no, m]));
     slots = fixtures.map((f) => {
       const row = byNo[f.match_no];
+      const key = f.stage === "group" ? f.round : f.stage;
+      if (row && row.max_overs_per_bowler != null && !savedBowlingLimits[key]) {
+        savedBowlingLimits[key] = {
+          maxOversPerBowler: Number(row.max_overs_per_bowler),
+          maxBowlersAtMax: row.max_bowlers_at_max != null ? Number(row.max_bowlers_at_max) : null,
+        };
+      }
       return {
         match_no: f.match_no,
         match_date: row ? dateOnly(row.match_date) : null,
         start_time: row ? timeOnly(row.match_time) : null,
         duration_minutes: row ? row.duration_minutes : null,
         overs: row ? row.overs : null,
+        max_overs_per_bowler: row && row.max_overs_per_bowler != null ? Number(row.max_overs_per_bowler) : null,
+        max_bowlers_at_max: row && row.max_bowlers_at_max != null ? Number(row.max_bowlers_at_max) : null,
       };
     });
   }
@@ -143,7 +154,7 @@ exports.getSchedulePlan = async (tournamentId, organizerAdminId) => {
     tournament: { id: tournament.id, name: tournament.name, venue: tournament.venue, start_date: startDate, end_date: endDate },
     days,
     groups,
-    defaults: { ...DEFAULT_SETTINGS, overs: rules.DEFAULT_OVERS },
+    defaults: { ...DEFAULT_SETTINGS, overs: rules.DEFAULT_OVERS, bowlingLimits: savedBowlingLimits },
     saved: saved.length > 0,
     locked: saved.some(isStarted),
     semiPairs: structure.semiPairs || format.defaultSemiPairs(groups.map((g) => g.group_name)),
@@ -233,12 +244,17 @@ exports.saveSchedule = async (tournamentId, organizerAdminId, body = {}) => {
 
     const idByNo = {};
     for (const m of merged) {
+      const bLimit = cleanBowlingLimit({
+        totalOvers: m.overs,
+        maxOversPerBowler: m.max_overs_per_bowler,
+        maxBowlersAtMax: m.max_bowlers_at_max,
+      });
       const [res] = await conn.query(
         `INSERT INTO tournament_matches
           (match_no, tournament_id, stage, round_number, group_name, team1_id, team2_id, match_date, match_time,
-           venue, overs, duration_minutes, dependent_match1_id, dependent_match1_type,
+           venue, overs, max_overs_per_bowler, max_bowlers_at_max, duration_minutes, dependent_match1_id, dependent_match1_type,
            dependent_match2_id, dependent_match2_type, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled')`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled')`,
         [
           m.match_no,
           tournamentId,
@@ -251,6 +267,8 @@ exports.saveSchedule = async (tournamentId, organizerAdminId, body = {}) => {
           `${m.match_date} ${m.start_time}:00`,
           (m.venue && String(m.venue).trim()) || ctx.tournament.venue || null,
           m.overs ?? null,
+          bLimit.maxOversPerBowler,
+          bLimit.maxBowlersAtMax,
           m.duration_minutes,
           m.dep1 ? idByNo[m.dep1.matchNo] : null,
           m.dep1 ? m.dep1.type : "winner",
@@ -294,6 +312,75 @@ exports.getStandings = async (tournamentId) => {
     hasThirdPlaceMatch: matches.some((m) => m.stage === "third_place"),
     positions: positions.map((p) => ({ ...p, teamName: byId[p.teamId]?.team_name || null, logo: byId[p.teamId]?.logo || null })),
   };
+};
+
+/** Update overs (before start) and bowling quota rules for a single fixture (and its live match row if already started). */
+exports.updateMatchBowlingLimit = async (tournamentId, fixtureId, organizerAdminId, body = {}) => {
+  await assertOrganizer(db, tournamentId, organizerAdminId);
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[tm]] = await conn.query(
+      `SELECT id, match_id, overs, status FROM tournament_matches WHERE id = ? AND tournament_id = ? FOR UPDATE`,
+      [fixtureId, tournamentId]
+    );
+    if (!tm) throw new ScoringError("Match not found", 404);
+    if (tm.status === "completed") {
+      throw new ScoringError("Cannot change match rules after a match is completed", 409);
+    }
+
+    const currentOvers = tm.overs ? Number(tm.overs) : 5;
+    let nextOvers = currentOvers;
+    let oversChanged = false;
+    if (body.overs !== undefined && body.overs !== null && body.overs !== "") {
+      const parsedOvers = Number(body.overs);
+      if (!Number.isInteger(parsedOvers) || parsedOvers < 1 || parsedOvers > 50) {
+        throw new ScoringError("Match overs must be a whole number between 1 and 50", 400);
+      }
+      if (parsedOvers !== currentOvers) {
+        if (tm.status !== "scheduled" || tm.match_id) {
+          throw new ScoringError("Match overs can only be changed before the match starts", 409);
+        }
+        nextOvers = parsedOvers;
+        oversChanged = true;
+      }
+    }
+
+    const clean = cleanBowlingLimit({
+      totalOvers: nextOvers,
+      maxOversPerBowler: body.maxOversPerBowler,
+      maxBowlersAtMax: body.maxBowlersAtMax,
+    });
+    if (oversChanged) {
+      await conn.query(
+        `UPDATE tournament_matches SET overs = ?, max_overs_per_bowler = ?, max_bowlers_at_max = ? WHERE id = ?`,
+        [nextOvers, clean.maxOversPerBowler, clean.maxBowlersAtMax, tm.id]
+      );
+    } else {
+      await conn.query(
+        `UPDATE tournament_matches SET max_overs_per_bowler = ?, max_bowlers_at_max = ? WHERE id = ?`,
+        [clean.maxOversPerBowler, clean.maxBowlersAtMax, tm.id]
+      );
+    }
+    if (tm.match_id) {
+      await conn.query(
+        `UPDATE matches SET max_overs_per_bowler = ?, max_bowlers_at_max = ? WHERE match_id = ?`,
+        [clean.maxOversPerBowler, clean.maxBowlersAtMax, tm.match_id]
+      );
+    }
+    await conn.commit();
+    return {
+      fixtureId: Number(tm.id),
+      matchId: tm.match_id ? Number(tm.match_id) : null,
+      overs: nextOvers,
+      ...clean,
+    };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 };
 
 exports.assertOrganizer = (tournamentId, organizerAdminId) => assertOrganizer(db, tournamentId, organizerAdminId);

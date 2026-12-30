@@ -72,7 +72,7 @@ export default {
         "stripes": "repeating-linear-gradient(115deg, rgba(255,255,255,.07) 0 2px, transparent 2px 14px)",
       },
       keyframes: {
-        "fade-up": { "0%": { opacity: 0, transform: "translateY(10px)" }, "100%": { opacity: 1, transform: "translateY(0)" } },
+        "fade-up": { "0%": { opacity: 0, transform: "translateY(10px)" }, "100%": { opacity: 1, transform: "none" } },
         "fade-in": { "0%": { opacity: 0 }, "100%": { opacity: 1 } },
         "pulse-ring": { "0%": { boxShadow: "0 0 0 0 rgba(239,68,68,.55)" }, "70%": { boxShadow: "0 0 0 8px rgba(239,68,68,0)" }, "100%": { boxShadow: "0 0 0 0 rgba(239,68,68,0)" } },
         "stripe-run": { "0%": { backgroundPosition: "0 0" }, "100%": { backgroundPosition: "56px 0" } },

@@ -10,6 +10,7 @@ const { ScoringError } = require("../utils/errors");
 const squadService = require("./squadService");
 const playerStats = require("./playerStatsService");
 const playerRanking = require("./playerRankingService");
+const achievementService = require("./achievementService");
 
 const SCENES = [
   "none", // only the score bar
@@ -246,6 +247,9 @@ exports.setPlayerOfMatch = async (matchId, playerId) => {
   if (match.status === "completed") {
     try {
       await playerStats.snapshotMatch(db, matchId);
+      if (typeof achievementService.clearSummaryCache === "function") {
+        achievementService.clearSummaryCache();
+      }
     } catch (err) {
       if (process.env.NODE_ENV !== "test") console.error("Could not refresh the player figures:", err.message);
     }

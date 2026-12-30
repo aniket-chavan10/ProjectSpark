@@ -62,33 +62,35 @@ describe("the squad rules", () => {
     expect(out.squad.reserves).toHaveLength(4);
     expect(out.squad.playing[0]).toMatchObject({ playerId: 101, jersey: 7, isCaptain: true });
     expect(out.squad.playing[1]).toMatchObject({ playerId: 102, isKeeper: true });
-    expect(out.limits).toEqual({ playingMax: 11, playingMin: 2, reservesMax: 4 });
+    expect(out.limits).toEqual({ playingMax: 11, playingMin: 11, reservesMax: 4 });
   });
 
   test("the batting order is the order the XI was sent in", async () => {
-    const out = await squads.saveTournamentSquad(1, 1, { playing: [105, 101, 103], reserves: [] });
-    expect(out.squad.playing.map((p) => p.playerId)).toEqual([105, 101, 103]);
+    const order = [105, 101, 103, 102, 104, 106, 107, 108, 109, 110, 111];
+    const out = await squads.saveTournamentSquad(1, 1, { playing: order, reserves: [] });
+    expect(out.squad.playing.map((p) => p.playerId)).toEqual(order);
   });
 
-  test("12 in the XI, 5 reserves, or fewer than 2 players are refused", async () => {
+  test("12 in the XI, 5 reserves, or fewer than 11 players are refused", async () => {
     await refused(squads.saveTournamentSquad(1, 1, { playing: ids(101, 12) }), 400, /at most 11/);
     await refused(squads.saveTournamentSquad(1, 1, { playing: ids(101, 11), reserves: ids(112, 5) }), 400, /at most 4 reserves/);
-    await refused(squads.saveTournamentSquad(1, 1, { playing: [101] }), 400, /at least 2/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: ids(101, 10) }), 400, /Select all 11/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: [101] }), 400, /Select all 11/);
   });
 
   test("a player cannot be both playing and a reserve, or listed twice", async () => {
-    await refused(squads.saveTournamentSquad(1, 1, { playing: [101, 102], reserves: [102] }), 400, /only be in the squad once/);
-    await refused(squads.saveTournamentSquad(1, 1, { playing: [101, 101] }), 400, /only be in the squad once/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: ids(101, 11), reserves: [102] }), 400, /only be in the squad once/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: [101, 101, ...ids(102, 9)] }), 400, /only be in the squad once/);
   });
 
   test("a player of another team (or one that does not exist) is refused", async () => {
-    await refused(squads.saveTournamentSquad(1, 1, { playing: [101, 201] }), 400, /does not belong to your team/);
-    await refused(squads.saveTournamentSquad(1, 1, { playing: [101, 99999] }), 400, /does not belong to your team/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: [...ids(101, 10), 201] }), 400, /does not belong to your team/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: [...ids(101, 10), 99999] }), 400, /does not belong to your team/);
   });
 
   test("a banned player cannot be picked", async () => {
     db.players[103].is_banned = 1;
-    await refused(squads.saveTournamentSquad(1, 1, { playing: [101, 103] }), 400, /Home 3 is banned/);
+    await refused(squads.saveTournamentSquad(1, 1, { playing: ids(101, 11) }), 400, /Home 3 is banned/);
   });
 
   test("captain and keeper must be in the playing XI, jerseys must differ", async () => {
@@ -99,20 +101,20 @@ describe("the squad rules", () => {
   });
 
   test("a refused save leaves the earlier squad untouched", async () => {
-    await squads.saveTournamentSquad(1, 1, { playing: [101, 102], reserves: [] });
+    await squads.saveTournamentSquad(1, 1, { playing: ids(101, 11), reserves: [] });
     await refused(squads.saveTournamentSquad(1, 1, { playing: ids(101, 12) }), 400, /at most 11/);
-    expect((await squads.getTournamentSquad(1, 1)).squad.playing.map((p) => p.playerId)).toEqual([101, 102]);
+    expect((await squads.getTournamentSquad(1, 1)).squad.playing).toHaveLength(11);
   });
 
   test("saving again replaces the squad", async () => {
     await squads.saveTournamentSquad(1, 1, full());
-    const out = await squads.saveTournamentSquad(1, 1, { playing: [101, 102], reserves: [103] });
-    expect(out.squad.playing).toHaveLength(2);
-    expect(out.squad.reserves.map((p) => p.playerId)).toEqual([103]);
+    const out = await squads.saveTournamentSquad(1, 1, { playing: ids(102, 11), reserves: [101] });
+    expect(out.squad.playing).toHaveLength(11);
+    expect(out.squad.reserves.map((p) => p.playerId)).toEqual([101]);
   });
 
   test("a team that is not in the tournament cannot name a squad", async () => {
-    await refused(squads.saveTournamentSquad(1, 3, { playing: [101, 102] }), 403, /not registered/);
+    await refused(squads.saveTournamentSquad(1, 3, { playing: ids(101, 11) }), 403, /not registered/);
     await refused(squads.getTournamentSquad(9, 1), 404, /not found/);
   });
 
@@ -129,9 +131,9 @@ describe("a squad for one match", () => {
     expect(m.source).toBe("tournament");
     expect(m.squad.playing).toHaveLength(11);
 
-    m = await squads.saveMatchSquad(7, 1, { playing: [102, 101, 103, 104, 105], reserves: [106] });
+    m = await squads.saveMatchSquad(7, 1, { playing: [102, 101, ...ids(103, 9)], reserves: [112] });
     expect(m.source).toBe("match");
-    expect(m.squad.playing.map((p) => p.playerId)).toEqual([102, 101, 103, 104, 105]);
+    expect(m.squad.playing.slice(0, 2).map((p) => p.playerId)).toEqual([102, 101]);
     expect((await squads.getTournamentSquad(1, 1)).squad.playing).toHaveLength(11); // the tournament squad is untouched
 
     m = await squads.resetMatchSquad(7, 1);
@@ -145,25 +147,26 @@ describe("a squad for one match", () => {
 
   test("the same rules apply for a match", async () => {
     await refused(squads.saveMatchSquad(7, 1, { playing: ids(101, 12) }), 400, /at most 11/);
-    await refused(squads.saveMatchSquad(7, 1, { playing: [101, 201] }), 400, /does not belong to your team/);
+    await refused(squads.saveMatchSquad(7, 1, { playing: ids(101, 10) }), 400, /Select all 11/);
+    await refused(squads.saveMatchSquad(7, 1, { playing: [...ids(101, 10), 201] }), 400, /does not belong to your team/);
   });
 
   test("a team can only touch its own fixtures", async () => {
     await refused(squads.getMatchSquad(7, 3), 403, /not playing in this match/);
-    await refused(squads.saveMatchSquad(7, 3, { playing: [101, 102] }), 403, /not playing in this match/);
+    await refused(squads.saveMatchSquad(7, 3, { playing: ids(101, 11) }), 403, /not playing in this match/);
     await refused(squads.getMatchSquad(999, 1), 404, /not found/);
   });
 
   test("each team of the same fixture has its own", async () => {
-    await squads.saveMatchSquad(7, 1, { playing: [101, 102], reserves: [] });
-    await squads.saveMatchSquad(7, 2, { playing: [201, 202, 203], reserves: [] });
-    expect((await squads.getMatchSquad(7, 1)).squad.playing).toHaveLength(2);
-    expect((await squads.getMatchSquad(7, 2)).squad.playing).toHaveLength(3);
+    await squads.saveMatchSquad(7, 1, { playing: ids(101, 11), reserves: [] });
+    await squads.saveMatchSquad(7, 2, { playing: ids(201, 11), reserves: [] });
+    expect((await squads.getMatchSquad(7, 1)).squad.playing).toHaveLength(11);
+    expect((await squads.getMatchSquad(7, 2)).squad.playing).toHaveLength(11);
   });
 
   test("lists show the team's tournaments and fixtures with where the squad comes from", async () => {
     await squads.saveTournamentSquad(1, 1, full());
-    await squads.saveMatchSquad(7, 1, { playing: [101, 102], reserves: [] });
+    await squads.saveMatchSquad(7, 1, { playing: ids(101, 11), reserves: [] });
     const t = await squads.listMyTournaments(1);
     expect(t).toEqual([expect.objectContaining({ id: 1, name: "Diwali Cup", squadSubmitted: true, playingCount: 11 })]);
     const m = await squads.listMyMatches(1, 1);
@@ -179,19 +182,20 @@ describe("the toss freezes the squads", () => {
   test("both squads are copied into the match, the match's own change winning over the tournament squad", async () => {
     await squads.saveTournamentSquad(1, 1, full());
     await squads.saveTournamentSquad(1, 2, { playing: ids(201, 11), reserves: [212] });
-    await squads.saveMatchSquad(7, 2, { playing: ids(201, 6), reserves: [] });
+    await squads.saveMatchSquad(7, 2, { playing: ids(202, 11), reserves: [] });
     expect((await toss()).status).toBe(200);
     expect(frozen(1).filter((r) => r.role === "playing")).toHaveLength(11);
     expect(frozen(1).filter((r) => r.role === "reserve")).toHaveLength(4);
-    expect(frozen(2).filter((r) => r.role === "playing")).toHaveLength(6);
+    expect(frozen(2).filter((r) => r.role === "playing")).toHaveLength(11);
     expect(frozen(2).filter((r) => r.role === "reserve")).toHaveLength(0);
+    expect(frozen(2).some((r) => r.player_id === 212)).toBe(true);
   });
 
   test("after the toss the squads are locked", async () => {
     await squads.saveTournamentSquad(1, 1, full());
     await squads.saveTournamentSquad(1, 2, { playing: ids(201, 11), reserves: [] });
     await toss();
-    await refused(squads.saveMatchSquad(7, 1, { playing: [101, 102], reserves: [] }), 409, /toss is done/);
+    await refused(squads.saveMatchSquad(7, 1, { playing: ids(101, 11), reserves: [] }), 409, /toss is done/);
     await refused(squads.resetMatchSquad(7, 1), 409, /toss is done/);
     expect((await squads.getMatchSquad(7, 1)).locked).toMatch(/toss is done/);
     expect(frozen(1).filter((r) => r.role === "playing")).toHaveLength(11);
@@ -214,9 +218,10 @@ describe("the toss freezes the squads", () => {
   });
 
   test("a squad of 6 means 5 wickets end the innings", async () => {
-    await squads.saveTournamentSquad(1, 1, { playing: ids(101, 6), reserves: [107] });
+    await squads.saveTournamentSquad(1, 1, { playing: ids(101, 11), reserves: [] });
     await squads.saveTournamentSquad(1, 2, { playing: ids(201, 11), reserves: [] });
     await toss("bat", 1);
+    db.matchSquads = db.matchSquads.filter((r) => r.team_id !== 1 || r.player_id <= 106);
     const squadModel = require("../models/squadModel");
     expect(await squadModel.getMaxWickets(db, 1, 101)).toBe(5);
     expect(await squadModel.getMaxWickets(db, 2, 101)).toBe(10);
@@ -275,9 +280,9 @@ describe("a team's players", () => {
   });
 
   test("remove: someone who never played goes, and leaves every squad", async () => {
-    await squads.saveTournamentSquad(1, 1, { playing: [101, 102], reserves: [103] });
-    await players.removePlayer(1, 103);
-    expect(db.players[103]).toBeUndefined();
+    await squads.saveTournamentSquad(1, 1, { playing: ids(101, 11), reserves: [112] });
+    await players.removePlayer(1, 112);
+    expect(db.players[112]).toBeUndefined();
     expect((await squads.getTournamentSquad(1, 1)).squad.reserves).toHaveLength(0);
   });
 

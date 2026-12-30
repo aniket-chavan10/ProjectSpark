@@ -93,10 +93,10 @@ class FakeScheduleDb {
       return [{ affectedRows: 1 }];
     }
     if (s.startsWith("INSERT INTO tournament_matches")) {
-      const [match_no, tournament_id, stage, round_number, group_name, team1_id, team2_id, match_date, match_time, venue, overs, duration_minutes, d1, t1, d2, t2] = p;
+      const [match_no, tournament_id, stage, round_number, group_name, team1_id, team2_id, match_date, match_time, venue, overs, max_overs_per_bowler, max_bowlers_at_max, duration_minutes, d1, t1, d2, t2] = p;
       const row = {
         id: ++this.nextId, match_id: null, match_no, tournament_id, stage, round_number, group_name, team1_id, team2_id,
-        match_date, match_time, venue, overs, duration_minutes, dependent_match1_id: d1, dependent_match1_type: t1,
+        match_date, match_time, venue, overs, max_overs_per_bowler, max_bowlers_at_max, duration_minutes, dependent_match1_id: d1, dependent_match1_type: t1,
         dependent_match2_id: d2, dependent_match2_type: t2, status: "scheduled", winner_team_id: null,
       };
       this.matches.push(row);

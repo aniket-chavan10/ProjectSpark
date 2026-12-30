@@ -5,6 +5,7 @@ const {
   loginMasterAdmin,
   getAllVillages,
   updateVillageStatus,
+  updateMasterAdminPassword,
 } = require("../controllers/masteradminController");
 
 
@@ -14,6 +15,9 @@ router.post("/register", registerMasterAdmin);
 
 // Route to authenticate master admin (login)
 router.post("/login", loginMasterAdmin);
+
+// Route to update the signed-in master admin's password
+router.put("/password", verifyMasterAdminToken, updateMasterAdminPassword);
 
 // Route to approve or reject a village request (with village id in path)
 router.get("/villages", verifyMasterAdminToken, getAllVillages);

@@ -1,5 +1,5 @@
-import React from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import React, { useEffect, useLayoutEffect } from "react";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
 import LoginPage from "./pages/LogInPage";
 import Home from "./pages/LandingPage";
 import SignUpPage from "./pages/SignUpPage";
@@ -15,20 +15,56 @@ import ResultsPage from "./pages/public/ResultsPage";
 import MatchPage from "./pages/public/MatchPage";
 import TeamsPage from "./pages/public/TeamsPage";
 import TeamPage from "./pages/public/TeamPage";
+import PlayersPage from "./pages/public/PlayersPage";
 import TournamentsPage from "./pages/public/TournamentsPage";
 import TournamentPage from "./pages/public/TournamentPage";
 import RankingsPage from "./pages/public/RankingsPage";
 import PlayerPage from "./pages/public/PlayerPage";
 import AwardsPage from "./pages/public/AwardsPage";
 import AwardShow from "./pages/public/AwardShow";
+import MonthlyCardsPage from "./pages/public/MonthlyCardsPage";
+import NoticesPage from "./pages/public/NoticesPage";
+import NotFoundPage from "./pages/NotFoundPage";
+import ErrorBoundary from "./components/ui/ErrorBoundary";
 import { AuthProvider } from "./contexts/AuthContext";
 import { TournamentProvider } from "./contexts/TournamentContext";
 
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (hash) return;
+    const reset = () => {
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    reset();
+    const raf = requestAnimationFrame(reset);
+    return () => cancelAnimationFrame(raf);
+  }, [pathname, hash]);
+
+  return null;
+}
+
 function App() {
   return (
-    <Router>
-      <AuthProvider>
-        <Routes>
+    <ErrorBoundary>
+      <Router>
+        <ScrollToTop />
+        <AuthProvider>
+          <ErrorBoundary>
+            <Routes>
           {/* Public routes */}
           <Route path="/" element={<Home />} />
           <Route path="/sign-in" element={<LoginPage />} />
@@ -40,12 +76,15 @@ function App() {
           <Route path="/matches/:id" element={<MatchPage />} />
           <Route path="/teams" element={<TeamsPage />} />
           <Route path="/teams/:id" element={<TeamPage />} />
+          <Route path="/players" element={<PlayersPage />} />
           <Route path="/tournaments" element={<TournamentsPage />} />
           <Route path="/tournaments/:id" element={<TournamentPage />} />
           <Route path="/rankings" element={<RankingsPage />} />
           <Route path="/players/:id" element={<PlayerPage />} />
           <Route path="/awards" element={<AwardsPage />} />
           <Route path="/awards/show" element={<AwardShow />} />
+          <Route path="/monthly-stars" element={<MonthlyCardsPage />} />
+          <Route path="/notices" element={<NoticesPage />} />
 
           {/* Broadcast score bar for the streaming software: public, no login */}
           <Route path="/overlay/:matchId" element={<OverlayPage />} />
@@ -77,9 +116,14 @@ function App() {
           <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
             <Route path="/match/:fixtureId" element={<MatchRoom />} />
           </Route>
-        </Routes>
-      </AuthProvider>
-    </Router>
+
+          {/* Friendly 404 catch-all */}
+          <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </ErrorBoundary>
+        </AuthProvider>
+      </Router>
+    </ErrorBoundary>
   );
 }
 

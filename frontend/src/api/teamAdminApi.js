@@ -15,12 +15,26 @@ const run = async (promise) => {
 };
 
 // a player form with an optional photo goes up as multipart
-const playerForm = ({ name, mobile, email, photo }) => {
+const playerForm = (p) => {
   const form = new FormData();
-  form.append("name", name);
-  form.append("mobile", mobile);
-  form.append("email", email || "");
-  if (photo) form.append("profile_picture", photo);
+  const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(" ").trim() || p.name || "";
+  form.append("name", fullName);
+  form.append("firstName", p.firstName ?? "");
+  form.append("middleName", p.middleName ?? "");
+  form.append("lastName", p.lastName ?? "");
+  form.append("mobile", p.mobile ?? "");
+  form.append("email", p.email ?? "");
+  form.append("dateOfBirth", p.dateOfBirth ?? "");
+  form.append("playingRole", p.playingRole ?? "");
+  form.append("battingStyle", p.battingStyle ?? "");
+  form.append("bowlingArm", p.bowlingArm ?? "");
+  form.append("bowlingStyle", p.bowlingStyle ?? "");
+  form.append("battingPosition", p.battingPosition ?? "");
+  form.append("isWicketKeeper", p.isWicketKeeper ? "1" : "0");
+  form.append("jerseyNumber", p.jerseyNumber ?? "");
+  form.append("city", p.city ?? "");
+  form.append("bio", p.bio ?? "");
+  if (p.photo) form.append("profile_picture", p.photo);
   return form;
 };
 const multipart = { headers: { "Content-Type": "multipart/form-data" } };
@@ -34,6 +48,10 @@ const teamAdminApi = {
   addPlayer: (player) => run(axiosInstance.post("/team-admin/players", playerForm(player), multipart)),
   updatePlayer: (id, player) => run(axiosInstance.put(`/team-admin/players/${id}`, playerForm(player), multipart)),
   removePlayer: (id) => run(axiosInstance.delete(`/team-admin/players/${id}`)),
+
+  // the team's own default squad (always editable, even before joining a tournament)
+  getTeamSquad: () => run(axiosInstance.get("/team-admin/squad")),
+  saveTeamSquad: (squad) => run(axiosInstance.put("/team-admin/squad", squad)),
 
   // tournaments my team is in, my fixtures there, and the squad (playing XI + reserves)
   myTournaments: () => run(axiosInstance.get("/team-admin/tournaments")),

@@ -4,8 +4,9 @@ const verifyMasterAdminToken = require("../middlewares/masterAdminAuth");
 const c = require("../controllers/associationController");
 const upload = require("../middlewares/uploadMiddleware");
 
-// a bad or too large logo is the user's mistake: say so instead of a server error
+// a bad or too large logo/image is the user's mistake: say so instead of a server error
 const logo = upload.safe("logo");
+const slideImage = upload.safe("image");
 
 router.use(verifyMasterAdminToken);
 
@@ -35,10 +36,41 @@ router.post("/awards/publish", c.publishAwards);
 router.post("/awards/unpublish", c.unpublishAwards);
 router.put("/awards/:key", c.setAwardWinner);
 
+router.get("/monthly-cards/seasons", c.monthlyCardSeasons);
+router.get("/monthly-cards/settings", c.getMonthlyCardSettings);
+router.put("/monthly-cards/settings", c.updateMonthlyCardSettings);
+router.post("/monthly-cards/announce", c.announceMonthlyCards);
+router.get("/monthly-cards/suggestions", c.monthlyCardSuggestions);
+router.get("/monthly-cards", c.listMonthlyCards);
+router.post("/monthly-cards/publish-month", c.publishMonthlyCards);
+router.post("/monthly-cards", c.assignMonthlyCard);
+router.patch("/monthly-cards/:id/status", c.setMonthlyCardStatus);
+router.delete("/monthly-cards/:id", c.deleteMonthlyCard);
+
 router.get("/sponsors", c.listSponsors);
 router.post("/sponsors", logo, c.createSponsor);
 router.put("/sponsors/:id", logo, c.updateSponsor);
 router.delete("/sponsors/:id", c.removeSponsor);
+
+router.get("/home-slides", c.listHomeSlides);
+router.post("/home-slides", slideImage, c.createHomeSlide);
+router.put("/home-slides/:id", slideImage, c.updateHomeSlide);
+router.delete("/home-slides/:id", c.deleteHomeSlide);
+router.get("/notice-ticker", c.getNoticeTicker);
+router.put("/notice-ticker", c.saveNoticeTicker);
+
+router.get("/backups", c.listBackups);
+router.post("/backups", c.runBackup);
+router.get("/backups/:id/sql", c.downloadBackupSql);
+router.delete("/backups/:id", c.deleteBackup);
+
+router.get("/bulk-entry/tournaments", c.bulkEntryTournaments);
+router.get("/bulk-entry/tournaments/:id/teams", c.bulkEntryTeams);
+router.post("/bulk-entry/tournaments/:id/apply", c.bulkApplyTeams);
+router.delete("/bulk-entry/tournaments/:id/participants/:teamId", c.bulkRemoveParticipant);
+
+router.post("/badges/revoke", c.revokeBadge);
+router.post("/badges/restore", c.restoreBadge);
 
 router.get("/dashboard", c.dashboard);
 router.get("/hosts", c.hosts);

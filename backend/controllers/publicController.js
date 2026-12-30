@@ -1,13 +1,19 @@
-// The public site: no login. Only finished matches are published.
+// The public site: no login.
 const publicService = require("../services/publicService");
 const playerRanking = require("../services/playerRankingService");
 const announcements = require("../services/announcementService");
 const awards = require("../services/awardService");
+const monthlyCards = require("../services/monthlyCardService");
 const sponsors = require("../services/sponsorService");
+const homeContent = require("../services/homeContentService");
 const ratings = require("../services/ratingService");
 const { handle, intParam } = require("../utils/handle");
 
 exports.overview = handle("Could not load the home page", 200, () => publicService.overview());
+exports.homeContent = handle("Could not load home content", 200, () => homeContent.getPublicContent());
+exports.live = handle("Could not load the live matches", 200, (req) =>
+  publicService.liveMatches({ q: req.query.q, tournamentId: req.query.tournamentId, teamId: req.query.teamId, limit: req.query.limit })
+);
 exports.announcements = handle("Could not load the announcements", 200, () => announcements.listActive(20));
 
 exports.teams = handle("Could not load the teams", 200, (req) => publicService.teams({ q: req.query.q }));
@@ -26,21 +32,38 @@ exports.teamRankings = handle("Could not load the rankings", 200, (req) => publi
 exports.playerRankings = handle("Could not load the rankings", 200, (req) =>
   publicService.rankings({ scope: "players", season: req.query.season, category: req.query.category })
 );
+exports.players = handle("Could not load players", 200, (req) =>
+  publicService.players({ q: req.query.q, role: req.query.role, page: req.query.page, pageSize: req.query.pageSize })
+);
 exports.player = handle("Could not load the player", 200, async (req) => {
   const p = await playerRanking.profile(intParam(req, "id"), { season: req.query.season });
   if (!p) {
     const { ScoringError } = require("../utils/errors");
     throw new ScoringError("Player not found", 404);
   }
-  // ratings are an extra: a failure there must not hide the profile
+  // ratings & monthly special cards are extras: a failure there must not hide the profile
   let rating = null;
   try {
     rating = await ratings.forPlayer(p.playerId, { season: req.query.season });
   } catch {
     rating = null;
   }
-  return { ...p, rating };
+  let specialCards = [];
+  try {
+    specialCards = await monthlyCards.forPlayer(p.playerId, { season: req.query.season });
+  } catch {
+    specialCards = [];
+  }
+  return { ...p, rating, monthlyCards: specialCards };
 });
+
+exports.monthlyCards = handle("Could not load monthly star cards", 200, (req) =>
+  monthlyCards.publicCatalog({ season: req.query.season, month: req.query.month })
+);
+
+exports.achievementsSummary = handle("Could not load achievement badges", 200, () =>
+  require("../services/achievementService").publicSummary()
+);
 
 exports.awards = handle("Could not load the awards", 200, async (req) => {
   const seasons = await awards.seasons(true);

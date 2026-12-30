@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../../../api/tournamentApi1";
 import { card } from "../../ui/classes";
+import { shortTeamName } from "../../Scoring/scoreUtils";
 
 const PLACES = [
   { position: 1, name: "1st", medal: "1" },
@@ -40,8 +41,8 @@ export default function Standings({ tournamentId, matches }) {
               <div className="text-xs font-semibold text-slate-500">
                 {pl.name} place
               </div>
-              <div className={`mt-0.5 text-sm font-semibold ${p ? "truncate text-slate-900" : "text-slate-400"}`}>
-                {p ? p.teamName : data.hasThirdPlaceMatch && pl.position > 2 ? <span className="text-xs font-medium">Decided by the third-place match</span> : "—"}
+              <div className={`mt-0.5 text-sm font-semibold ${p ? "truncate text-slate-900" : "text-slate-400"}`} title={p ? p.teamName : undefined}>
+                {p ? shortTeamName(p.teamName) : data.hasThirdPlaceMatch && pl.position > 2 ? <span className="text-xs font-medium">Decided by the third-place match</span> : "—"}
               </div>
               {p && p.decidedBy === "semi_final_loser" && <div className="text-xs text-slate-500">Lost the semi-final to {pl.position === 3 ? "the champion" : "the runner-up"}</div>}
             </li>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowLeft, LuCircleStop, LuEllipsis, LuRefreshCw, LuUndo2, LuUserRoundX, LuWifi, LuWifiOff } from "react-icons/lu";
+import { LuArrowLeft, LuCircleStop, LuEllipsis, LuMoon, LuRefreshCw, LuSun, LuUndo2, LuUserRoundX, LuWifi, LuWifiOff } from "react-icons/lu";
 import scoringApi from "../../api/scoringApi";
 import { watchMatch } from "../../api/matchSocket";
 import { SparkMark } from "../../components/layout/AppShell";
@@ -16,7 +16,7 @@ import TieBreakPanel from "../../components/Scoring/TieBreakPanel";
 import WicketPanel from "../../components/Scoring/WicketPanel";
 import { ActionShell, BallChip, CButton } from "../../components/Scoring/console";
 import { cx } from "../../components/ui/kit";
-import { ballToRedo, bowlerBlocked, currentInnings, dismissalText, figures, inningsStarted, nonStriker, overChips, sides, striker } from "../../components/Scoring/scoreUtils";
+import { ballToRedo, bowlerBlocked, currentInnings, dismissalText, figures, formatBowlingRule, inningsStarted, nonStriker, overChips, sides, striker } from "../../components/Scoring/scoreUtils";
 
 const stageText = (sb) => [`Match ${sb.matchNo}`, `${sb.maxOvers} overs`, sb.venue].filter(Boolean).join(" · ");
 
@@ -35,10 +35,27 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
   const [scorecard, setScorecard] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState(null); // "wicket" | "retire" | "survivor" | "end"
+  const [modal, setModal] = useState(null); // "wicket" | "retire" | "survivor" | "end" | "changeBowler" | { type: "changeBatter", batter }
   const [menu, setMenu] = useState(false);
   const [redo, setRedo] = useState([]);
   const [link, setLink] = useState("connecting");
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem("matchSetupTheme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("matchSetupTheme", next);
+      } catch {}
+      return next;
+    });
+  };
+  const isDark = theme === "dark";
   const menuRef = useRef(null);
 
   const inning = currentInnings(sb);
@@ -180,6 +197,14 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
 
   const pickBatsman = (playerId) => run(() => scoringApi.setNewBatsman({ ...ids(), newBatsmanId: playerId, end: inning.awaiting.batsmanEnd }));
   const pickBowler = (playerId) => run(() => scoringApi.setNewBowler({ ...ids(), newBowlerId: playerId }));
+  const submitChangeBatter = async (oldBatsmanId, newBatsmanId) => {
+    const ok = await run(() => scoringApi.changeBatsman({ ...ids(), oldBatsmanId, newBatsmanId }));
+    if (ok) setModal(null);
+  };
+  const submitChangeBowler = async (newBowlerId) => {
+    const ok = await run(() => scoringApi.changeBowler({ ...ids(), newBowlerId }));
+    if (ok) setModal(null);
+  };
   const submitOpeners = (o) => run(() => scoringApi.setInitialPlayers({ ...ids(), ...o }));
 
   const endInnings = async () => {
@@ -204,12 +229,59 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
   const bowlerSections = useMemo(() => {
     const card = scorecard?.innings.find((i) => i.inningId === inning.inningId);
     const byId = Object.fromEntries((card?.bowling || []).map((b) => [b.playerId, b]));
+    const allBowlers = card?.bowling || [];
     const players = bowling.players.map((p) => {
       const b = byId[p.playerId] || { playerId: p.playerId, legalBalls: 0, overs: "0.0", maidens: 0, runs: 0, wickets: 0 };
-      return { id: p.playerId, name: p.name, photo: p.profilePicture, note: b.legalBalls ? figures(b) : "Has not bowled", badge: `${b.overs} ov`, blocked: bowlerBlocked({ bowler: b, lastOverBowlerId: card?.lastOverBowlerId, maxOvers: sb.maxOvers }) };
+      return {
+        id: p.playerId,
+        name: p.name,
+        photo: p.profilePicture,
+        note: b.legalBalls ? figures(b) : "Has not bowled",
+        badge: `${b.overs} ov`,
+        blocked: bowlerBlocked({
+          bowler: b,
+          allBowlers,
+          lastOverBowlerId: card?.lastOverBowlerId,
+          maxOvers: sb.maxOvers,
+          maxOversPerBowler: sb.maxOversPerBowler,
+          maxBowlersAtMax: sb.maxBowlersAtMax,
+        }),
+      };
     });
     return [{ label: `${bowling.name}: over ${Math.floor((inning.ballsBowled || 0) / 6) + 1}`, players }];
-  }, [scorecard, inning, bowling, sb.maxOvers]);
+  }, [scorecard, inning, bowling, sb.maxOvers, sb.maxOversPerBowler, sb.maxBowlersAtMax]);
+
+  const replaceBowlerSections = useMemo(() => {
+    const card = scorecard?.innings.find((i) => i.inningId === inning.inningId);
+    const byId = Object.fromEntries((card?.bowling || []).map((b) => [b.playerId, b]));
+    const allBowlers = card?.bowling || [];
+    const currentId = inning.currentBowler ? Number(inning.currentBowler.playerId) : null;
+    const newestBall = inning.recentBalls && inning.recentBalls[0];
+    const prevOverBowlerId = newestBall ? Number(newestBall.bowler_id ?? newestBall.bowlerId) || null : null;
+
+    const players = bowling.players.map((p) => {
+      const b = byId[p.playerId] || { playerId: p.playerId, legalBalls: 0, overs: "0.0", maidens: 0, runs: 0, wickets: 0 };
+      const isCurrent = currentId && Number(p.playerId) === currentId;
+      return {
+        id: p.playerId,
+        name: p.name,
+        photo: p.profilePicture,
+        note: b.legalBalls ? figures(b) : "Has not bowled",
+        badge: isCurrent ? "Selected" : `${b.overs} ov`,
+        blocked: isCurrent
+          ? "Currently selected"
+          : bowlerBlocked({
+              bowler: b,
+              allBowlers,
+              lastOverBowlerId: prevOverBowlerId,
+              maxOvers: sb.maxOvers,
+              maxOversPerBowler: sb.maxOversPerBowler,
+              maxBowlersAtMax: sb.maxBowlersAtMax,
+            }),
+      };
+    });
+    return [{ label: `${bowling.name}: replace bowler for over ${Math.floor((inning.ballsBowled || 0) / 6) + 1}`, players }];
+  }, [scorecard, inning, bowling, sb.maxOvers, sb.maxOversPerBowler, sb.maxBowlersAtMax]);
 
   /* ----------------------------- small things ----------------------------- */
 
@@ -256,6 +328,30 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
   const centre = () => {
     if (modal === "wicket" && strikerNow && nonStrikerNow) return <WicketPanel striker={strikerNow} nonStriker={nonStrikerNow} fielders={bowling.players} bowlerId={inning.currentBowler && inning.currentBowler.playerId} freeHit={inning.freeHit} onSubmit={submitWicket} onClose={() => setModal(null)} busy={busy} />;
     if (modal === "retire") return <RetirePanel batters={inning.currentBatsmen} onSubmit={submitRetire} onClose={() => setModal(null)} busy={busy} />;
+    if (modal === "changeBowler" && inning.currentBowler)
+      return (
+        <PickPanel
+          tone="accent"
+          title="Change bowler"
+          subtitle={`No ball has been bowled in this over yet. Replace ${inning.currentBowler.name} with another eligible bowler.`}
+          sections={replaceBowlerSections}
+          busy={busy}
+          onPick={(id) => submitChangeBowler(id)}
+          onBack={() => setModal(null)}
+        />
+      );
+    if (modal && typeof modal === "object" && modal.type === "changeBatter")
+      return (
+        <PickPanel
+          tone="accent"
+          title="Change batter"
+          subtitle={`${modal.batter.name} has not faced a ball yet. Pick the correct batter instead.`}
+          sections={batterSections}
+          busy={busy}
+          onPick={(id) => submitChangeBatter(modal.batter.playerId, id)}
+          onBack={() => setModal(null)}
+        />
+      );
     if (modal === "survivor")
       return (
         <PickPanel
@@ -307,7 +403,7 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
         <PickPanel
           tone="accent"
           title="Next bowler"
-          subtitle="Not the bowler of the last over. Each bowler is limited to a fifth of the overs."
+          subtitle={`Not the bowler of the last over. ${formatBowlingRule({ maxOvers: sb.maxOvers, maxOversPerBowler: sb.maxOversPerBowler, maxBowlersAtMax: sb.maxBowlersAtMax })}.`}
           summary={
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-[13px] font-semibold text-zinc-200">
@@ -353,7 +449,7 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
   /* ----------------------------- render ----------------------------- */
 
   return (
-    <div className="flex h-screen min-h-[600px] flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div data-theme={theme} className="scoring-console flex h-screen min-h-[600px] flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <header className="relative z-30 flex h-12 shrink-0 items-center gap-3 border-b border-zinc-800 bg-zinc-900 px-3">
         <button type="button" onClick={onExit} aria-label="Close the console" title="Close the console" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-white">
           <LuArrowLeft className="h-4 w-4" />
@@ -374,6 +470,16 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
           </span>
 
           <BroadcastMenu matchId={matchId} />
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Light mode" : "Dark mode"}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-zinc-800 text-zinc-200 ring-1 ring-inset ring-zinc-700 hover:bg-zinc-700"
+          >
+            {isDark ? <LuSun className="h-4 w-4 text-amber-300" aria-hidden="true" /> : <LuMoon className="h-4 w-4" aria-hidden="true" />}
+          </button>
 
           <div className="relative" ref={menuRef}>
             <button type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="More" onClick={() => setMenu((m) => !m)} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-zinc-800 text-zinc-200 ring-1 ring-inset ring-zinc-700 hover:bg-zinc-700">
@@ -423,14 +529,21 @@ export default function ScoringDashboard({ matchId, initial, onExit }) {
       ) : needOpeners ? (
         <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:overflow-hidden">
           <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[minmax(0,1fr)]">
-            <InningsSetup key={inning.inningId} inningsNumber={inning.inningsNumber} battingTeam={batting} bowlingTeam={bowling} banner={breakBanner} onSubmit={submitOpeners} busy={busy} />
+            <InningsSetup key={inning.inningId} inningsNumber={inning.inningsNumber} battingTeam={batting} bowlingTeam={bowling} banner={breakBanner} onSubmit={submitOpeners} busy={busy} theme={theme} />
             <ScorecardPanel className="min-h-[20rem]" sb={sb} scorecard={scorecard} inningId={sb.innings[0].inningId} />
           </div>
         </main>
       ) : (
         <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[21rem_minmax(0,1fr)_23rem] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[24rem_minmax(0,1fr)_27rem]">
           <div className="order-2 min-h-0 lg:order-1">
-            <PlayersPanel className="h-full" inning={inning} awaitingBowler={needBowler} />
+            <PlayersPanel
+              className="h-full"
+              inning={inning}
+              awaitingBowler={needBowler}
+              allowChanges={!matchDone && !inningsDone && !busy}
+              onChangeBatter={(batter) => setModal({ type: "changeBatter", batter })}
+              onChangeBowler={() => setModal("changeBowler")}
+            />
           </div>
           <div className="order-1 min-h-[30rem] min-w-0 lg:order-2 lg:min-h-0">{centre()}</div>
           <div className="order-3 min-h-[24rem] lg:min-h-0">

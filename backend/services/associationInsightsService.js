@@ -7,6 +7,7 @@ const points = require("./pointsService");
 const ratings = require("./ratingService");
 const publicService = require("./publicService");
 const banService = require("./banService");
+const achievements = require("./achievementService");
 
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -33,7 +34,7 @@ exports.teamDetail = async (id) => {
   if (!Number.isInteger(teamId) || teamId < 1) throw new ScoringError("Team not found", 404);
 
   const [[t]] = await db.query(
-    `SELECT t.id, t.team_name, t.logo, t.created_at, t.admin_id, a.admin_name, a.email, a.phone, v.village_name
+    `SELECT t.id, t.team_name, t.logo, t.contact_phone, t.created_at, t.admin_id, a.admin_name, a.email, a.phone, v.village_name
      FROM teams t LEFT JOIN admins a ON a.id = t.admin_id LEFT JOIN villages v ON v.team_name = t.team_name AND v.status = 'approved'
      WHERE t.id = ? LIMIT 1`,
     [teamId]
@@ -41,12 +42,19 @@ exports.teamDetail = async (id) => {
   if (!t) throw new ScoringError("Team not found", 404);
 
   const [players] = await db.query(
-    `SELECT p.player_id, p.players_name, p.mobile_number, p.email, p.profile_picture, p.is_banned, p.banned_until,
+    `SELECT p.player_id, p.players_name, p.mobile_number, p.email, p.profile_picture, p.playing_role, p.is_banned, p.banned_until,
+       (SELECT MAX(sq.is_captain) FROM teams_squad sq WHERE sq.player_id = p.player_id AND sq.team_id = ?) AS is_captain,
+       (SELECT MAX(sq.is_vice_captain) FROM teams_squad sq WHERE sq.player_id = p.player_id AND sq.team_id = ?) AS is_vice_captain,
+       (SELECT b.id FROM bans b WHERE b.subject_type = 'player' AND b.subject_id = p.player_id AND b.revoked_at IS NULL AND b.starts_on <= CURDATE() AND (b.ends_on IS NULL OR b.ends_on >= CURDATE()) ORDER BY b.id DESC LIMIT 1) AS active_ban_id,
+       (SELECT b.reason FROM bans b WHERE b.subject_type = 'player' AND b.subject_id = p.player_id AND b.revoked_at IS NULL AND b.starts_on <= CURDATE() AND (b.ends_on IS NULL OR b.ends_on >= CURDATE()) ORDER BY b.id DESC LIMIT 1) AS active_ban_reason,
        (SELECT COUNT(*) FROM player_match_stats s WHERE s.player_id = p.player_id AND s.in_xi = 1) AS matches,
        (SELECT COALESCE(SUM(s.runs), 0) FROM player_match_stats s WHERE s.player_id = p.player_id) AS runs,
        (SELECT COALESCE(SUM(s.wickets), 0) FROM player_match_stats s WHERE s.player_id = p.player_id) AS wickets
-     FROM players_core p WHERE p.team_id = ? ORDER BY p.players_name`,
-    [teamId]
+     FROM players_core p WHERE p.team_id = ?
+     ORDER BY COALESCE((SELECT MAX(sq.is_captain) FROM teams_squad sq WHERE sq.player_id = p.player_id AND sq.team_id = ?), 0) DESC,
+              COALESCE((SELECT MAX(sq.is_vice_captain) FROM teams_squad sq WHERE sq.player_id = p.player_id AND sq.team_id = ?), 0) DESC,
+              p.players_name ASC`,
+    [teamId, teamId, teamId, teamId, teamId]
   );
   const [entries] = await db.query(
     `SELECT tp.tournament_id, tp.group_name, tp.status AS entry_status, tr.name, tr.status, tr.start_date, r.position
@@ -57,29 +65,44 @@ exports.teamDetail = async (id) => {
   );
   const [[hosted]] = await db.query(`SELECT COUNT(*) AS n FROM tournaments WHERE organizer_admin_id = ?`, [t.admin_id]);
 
-  const [ranking, rated, recent, bans] = await Promise.all([
+  const [ranking, rated, recent, bans, badgeSummary, revoked] = await Promise.all([
     points.teamRankings({ limit: 500 }),
     ratings.all({}),
     publicService.matches({ teamId, pageSize: 6 }),
     banService.list({ filter: "all", type: "team" }),
+    achievements.publicSummary().catch(() => ({ teams: {}, players: {} })),
+    achievements.getRevokedSet().catch(() => ({ byTeam: new Map(), byPlayer: new Map() })),
   ]);
   const standing = ranking.find((r) => Number(r.teamId) === teamId) || null;
   const ratingOf = Object.fromEntries(rated.map((r) => [Number(r.playerId), r.overall]));
   const now = new Date();
-  const roster = players.map((p) => ({
-    id: Number(p.player_id),
-    name: p.players_name,
-    mobile: p.mobile_number || null,
-    email: p.email || null,
-    photo: p.profile_picture || null,
-    banned: !!p.is_banned && (!p.banned_until || new Date(p.banned_until) > now),
-    bannedUntil: p.banned_until ? day(p.banned_until) : null,
-    matches: Number(p.matches),
-    runs: Number(p.runs),
-    wickets: Number(p.wickets),
-    rating: ratingOf[Number(p.player_id)] ?? null,
-  }));
+  const roster = players.map((p) => {
+    const pid = Number(p.player_id);
+    return {
+      id: pid,
+      name: p.players_name,
+      mobile: p.mobile_number || null,
+      email: p.email || null,
+      photo: p.profile_picture || null,
+      playingRole: p.playing_role || null,
+      isCaptain: Boolean(Number(p.is_captain)),
+      isViceCaptain: Boolean(Number(p.is_vice_captain)),
+      banned: (!!p.is_banned && (!p.banned_until || new Date(p.banned_until) > now)) || Boolean(p.active_ban_id),
+      bannedUntil: p.banned_until ? day(p.banned_until) : null,
+      banId: p.active_ban_id ? Number(p.active_ban_id) : null,
+      banReason: p.active_ban_reason || null,
+      badges: badgeSummary.players[pid] || [],
+      revokedBadges: revoked.byPlayer.get(pid) || [],
+      matches: Number(p.matches),
+      runs: Number(p.runs),
+      wickets: Number(p.wickets),
+      rating: ratingOf[pid] ?? null,
+    };
+  });
+  const captain = roster.find((p) => p.isCaptain) || null;
+  const viceCaptain = roster.find((p) => p.isViceCaptain) || null;
   const teamBans = bans.filter((b) => b.subjectId === teamId);
+  const activeBan = teamBans.find((b) => b.status === "active") || null;
 
   return {
     id: Number(t.id),
@@ -87,10 +110,16 @@ exports.teamDetail = async (id) => {
     logo: t.logo || null,
     village: t.village_name || null,
     since: day(t.created_at),
+    contactPhone: t.contact_phone || null,
     admin: { name: t.admin_name || null, email: t.email || null, phone: t.phone || null },
+    captain: captain ? { id: captain.id, name: captain.name, phone: captain.mobile, email: captain.email, photo: captain.photo } : null,
+    viceCaptain: viceCaptain ? { id: viceCaptain.id, name: viceCaptain.name, phone: viceCaptain.mobile, email: viceCaptain.email, photo: viceCaptain.photo } : null,
+    badges: badgeSummary.teams[teamId] || [],
+    revokedBadges: revoked.byTeam.get(teamId) || [],
     standing: standing ? { rank: standing.rank, points: standing.points, played: standing.played, won: standing.won, titles: standing.titles } : { rank: null, points: 0, played: 0, won: 0, titles: 0 },
     hosted: Number(hosted.n),
-    banned: teamBans.some((b) => b.status === "active"),
+    banned: Boolean(activeBan),
+    activeBanId: activeBan ? activeBan.id : null,
     bans: teamBans,
     roster,
     tournaments: entries.map((e) => ({

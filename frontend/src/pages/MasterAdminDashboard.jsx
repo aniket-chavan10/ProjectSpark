@@ -5,13 +5,18 @@ import {
   LuBan,
   LuCalendarCog,
   LuCalendarRange,
+  LuDatabaseBackup,
   LuHandshake,
   LuHistory,
+  LuImages,
   LuInbox,
+  LuKeyRound,
   LuLayoutDashboard,
   LuMegaphone,
+  LuSparkles,
   LuTrophy,
   LuUserCog,
+  LuUserPlus,
   LuUsers,
   LuUsersRound,
 } from "react-icons/lu";
@@ -20,16 +25,22 @@ import Overview from "../components/MasterAdminDashboard/Overview";
 import TeamRequests from "../components/MasterAdminDashboard/TeamRequests";
 import TournamentScheduler from "../components/MasterAdminDashboard/TournamentScheduler";
 import Announcements from "../components/MasterAdminDashboard/Announcements";
+import HomeBannerAdmin from "../components/MasterAdminDashboard/HomeBannerAdmin";
+import BackupsAdmin from "../components/MasterAdminDashboard/BackupsAdmin";
 import Bans from "../components/MasterAdminDashboard/Bans";
 import RankingPoints from "../components/MasterAdminDashboard/RankingPoints";
 import AwardsAdmin from "../components/MasterAdminDashboard/AwardsAdmin";
+import MonthlyCardsAdmin from "../components/MasterAdminDashboard/MonthlyCardsAdmin";
 import SponsorsAdmin from "../components/MasterAdminDashboard/SponsorsAdmin";
 import AssociationTeams from "../components/MasterAdminDashboard/AssociationTeams";
 import AssociationPlayers from "../components/MasterAdminDashboard/AssociationPlayers";
 import AssociationSchedules from "../components/MasterAdminDashboard/AssociationSchedules";
 import Hosts from "../components/MasterAdminDashboard/Hosts";
 import Results from "../components/MasterAdminDashboard/Results";
+import BulkTeamEntry from "../components/MasterAdminDashboard/BulkTeamEntry";
+import ChangePasswordCard from "../components/ui/ChangePasswordCard";
 import masterAdminApi from "../api/masterAdminApi";
+import { associationApi } from "../api/sparkApi";
 
 const TITLES = {
   overview: "Overview",
@@ -39,12 +50,17 @@ const TITLES = {
   teamRequests: "Team requests",
   managePlayers: "Players",
   tournamentManager: "Tournaments",
+  bulkEntry: "Bulk registration",
   schedules: "Season schedule",
   rankings: "Rankings and points",
   awards: "Awards",
+  monthlyCards: "Monthly Stars",
   announcements: "Announcements",
+  homeBanner: "Home banner & ticker",
   bans: "Bans",
   sponsors: "Sponsors",
+  backups: "Backups",
+  account: "Account & password",
 };
 
 const MasterAdminDashboard = () => {
@@ -90,20 +106,27 @@ const MasterAdminDashboard = () => {
       label: "Competition",
       items: [
         { id: "tournamentManager", label: "Tournaments", icon: LuCalendarCog },
+        { id: "bulkEntry", label: "Bulk registration", icon: LuUserPlus },
         { id: "hosts", label: "Hosts", icon: LuUserCog },
         { id: "results", label: "Past results", icon: LuHistory },
         { id: "schedules", label: "Season schedule", icon: LuCalendarRange },
         { id: "rankings", label: "Rankings and points", icon: LuTrophy },
         { id: "awards", label: "Awards", icon: LuAward },
+        { id: "monthlyCards", label: "Monthly Stars", icon: LuSparkles },
       ],
     },
     {
       label: "Communication",
       items: [
-        { id: "announcements", label: "Announcements", icon: LuMegaphone },
+        { id: "homeBanner", label: "Home banner & ticker", icon: LuImages },
+        { id: "announcements", label: "Notices", icon: LuMegaphone },
         { id: "sponsors", label: "Sponsors", icon: LuHandshake },
         { id: "bans", label: "Bans", icon: LuBan },
       ],
+    },
+    {
+      label: "System",
+      items: [{ id: "backups", label: "Backups", icon: LuDatabaseBackup }],
     },
   ];
 
@@ -115,13 +138,31 @@ const MasterAdminDashboard = () => {
     hosts: <Hosts onOpenTeam={(id) => go("all-teams", id)} />,
     results: <Results />,
     tournamentManager: <TournamentScheduler />,
+    bulkEntry: <BulkTeamEntry />,
     schedules: <AssociationSchedules goTo={go} />,
     rankings: <RankingPoints />,
     awards: <AwardsAdmin />,
+    monthlyCards: <MonthlyCardsAdmin />,
     announcements: <Announcements />,
+    homeBanner: <HomeBannerAdmin />,
     sponsors: <SponsorsAdmin />,
     bans: <Bans />,
+    backups: <BackupsAdmin />,
+    account: (
+      <div className="max-w-2xl">
+        <ChangePasswordCard
+          id="master-change-password"
+          title="Update password"
+          subtitle="Change the password used to sign in to the association (master admin) dashboard."
+          onSave={associationApi.updatePassword}
+        />
+      </div>
+    ),
   };
+
+  const profileMenu = [
+    { id: "account", label: "Update password", icon: LuKeyRound, onClick: () => go("account") },
+  ];
 
   return (
     <AppShell
@@ -130,6 +171,7 @@ const MasterAdminDashboard = () => {
       active={active}
       onSelect={(id) => go(id)}
       user={{ name: "Association", role: "Super admin" }}
+      profileMenu={profileMenu}
       onLogout={logout}
       title={TITLES[active] || "Overview"}
     >

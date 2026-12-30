@@ -24,7 +24,12 @@ const world = (o = {}) => {
     if (s.includes("FROM balls WHERE inning_id = ? AND dismissed_player_id = ?")) return [w.out.includes(Number(p[1])) ? [{ 1: 1 }] : []];
     if (s.includes("FROM live_scorecards WHERE inning_id")) return [[{ on_strike_batsman_id: w.crease[0], non_striker_batsman_id: w.crease[1] }]];
     if (s.includes("SELECT bowler_id FROM overs")) return [w.overs.length ? [{ bowler_id: w.overs[w.overs.length - 1] }] : []];
-    if (s.includes("SELECT total_overs FROM matches")) return [[{ total_overs: w.totalOvers }]];
+    if (s.includes("SELECT total_overs, max_overs_per_bowler, max_bowlers_at_max FROM matches") || s.includes("SELECT total_overs FROM matches")) {
+      return [[{ total_overs: w.totalOvers, max_overs_per_bowler: w.maxOversPerBowler ?? null, max_bowlers_at_max: w.maxBowlersAtMax ?? null }]];
+    }
+    if (s.includes("SELECT bowler_id, COUNT(*) AS balls FROM balls") && s.includes("GROUP BY bowler_id")) {
+      return [Object.entries(w.legalBy || {}).map(([bowler_id, balls]) => ({ bowler_id: Number(bowler_id), balls }))];
+    }
     if (s.includes("COUNT(*) AS balls FROM balls")) return [[{ balls: w.legalBy[p[1]] || 0 }]];
     throw new Error("unhandled " + s.slice(0, 80));
   });
@@ -84,6 +89,13 @@ describe("new bowler", () => {
     await expect(check(21)).rejects.toThrow(/maximum 4 over/);
     world({ overs: [22], totalOvers: 20, legalBy: { 21: 18 } });
     await expect(check(21)).resolves.toBeUndefined();
+  });
+  test("association rule: 5 overs with max 2 overs for 1 bowler and rest 1 each (2-1-1-1)", async () => {
+    world({ overs: [22], totalOvers: 5, maxOversPerBowler: 2, maxBowlersAtMax: 1, legalBy: { 21: 6, 22: 6 } });
+    await expect(check(21)).resolves.toBeUndefined(); // first bowler allowed a 2nd over
+    world({ overs: [23], totalOvers: 5, maxOversPerBowler: 2, maxBowlersAtMax: 1, legalBy: { 21: 12, 22: 6, 23: 6 } });
+    await expect(check(22)).rejects.toThrow(/Only 1 bowler may bowl 2 overs/);
+    await expect(check(24)).resolves.toBeUndefined(); // fresh bowler allowed 1 over
   });
   test("a missing bowler is refused", async () => {
     world();

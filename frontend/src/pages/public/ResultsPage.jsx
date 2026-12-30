@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { publicApi } from "../../api/sparkApi";
+import { LiveMatchCard, useLiveMatches } from "../../components/Public/LiveMatchCard";
 import SponsorStrip from "../../components/Public/Sponsors";
-import { Empty, ErrorBox, Loading, PublicLayout, ResultCard, SearchBox, useDebounced, useLoad } from "../../components/Public/ui";
+import { Empty, ErrorBox, Loading, PublicLayout, ResultCard, SearchBox, Section, useDebounced, useLoad } from "../../components/Public/ui";
 
-/** All finished matches. Type a team or tournament name to find one. */
+/** All live and finished matches. Type a team or tournament name to find one. */
 export default function ResultsPage() {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") || "");
@@ -14,7 +15,12 @@ export default function ResultsPage() {
   const [page, setPage] = useState(1);
 
   const tournaments = useLoad(() => publicApi.tournaments({}), []);
+  const live = useLoad(() => publicApi.live({ q: search, tournamentId }), [search, tournamentId]);
   const first = useLoad(() => publicApi.matches({ q: search, tournamentId, page: 1 }), [search, tournamentId]);
+  const liveMatches = useLiveMatches(live.data, () => {
+    live.reload();
+    first.reload();
+  });
 
   useEffect(() => {
     setExtra([]);
@@ -50,9 +56,19 @@ export default function ResultsPage() {
         </select>
       </div>
 
+      {liveMatches.length > 0 && (
+        <Section title="Live now">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {liveMatches.map((m) => (
+              <LiveMatchCard key={m.matchId} m={m} />
+            ))}
+          </div>
+        </Section>
+      )}
+
       {first.loading && <Loading />}
       {first.error && <ErrorBox>{first.error}</ErrorBox>}
-      {!first.loading && !first.error && items.length === 0 && <Empty>No finished matches found.</Empty>}
+      {!first.loading && !first.error && items.length === 0 && liveMatches.length === 0 && <Empty>No matches found.</Empty>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((m) => (
           <ResultCard key={m.matchId} m={m} />

@@ -47,6 +47,24 @@ export const teamCode = (name) => {
   return words[0].slice(0, 3).toUpperCase();
 };
 
+/**
+ * Shorten multi-word team names to initials of leading words + full last word (no spaces between initials).
+ * e.g. "Yadiyanath Cricket Club Gadhavali" -> "YCC Gadhavali"
+ *      "Test Koyna"                        -> "Test Koyna"
+ */
+export const shortTeamName = (name = "", { minWords = 3 } = {}) => {
+  const clean = String(name || "").trim().replace(/\s+/g, " ");
+  if (!clean) return "";
+  const words = clean.split(" ").filter(Boolean);
+  if (words.length < minWords) return clean;
+  const last = words[words.length - 1];
+  const initials = words
+    .slice(0, -1)
+    .map((w) => (w[0] || "").toUpperCase())
+    .join("");
+  return `${initials} ${last}`;
+};
+
 const PALETTE = ["#e8361c", "#1f6feb", "#0e9f6e", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#4f46e5"];
 export const teamColor = (id) => PALETTE[Math.abs(Number(id) || 0) % PALETTE.length];
 
@@ -154,14 +172,57 @@ export const wicketDelivery = ({ delivery, runs }) => {
 
 /* ------------------------------ bowlers ------------------------------ */
 
-/** Overs one bowler may bowl: a fifth of the match, rounded up. */
-export const bowlerQuota = (maxOvers) => Math.ceil((maxOvers || 5) / 5);
+/** Resolve raw match values into concrete bowling quota limits. */
+export const resolveBowlingLimit = ({ maxOvers, maxOversPerBowler, maxBowlersAtMax } = {}) => {
+  const overs = Math.max(1, Number(maxOvers) || 5);
+  const cap = Number(maxOversPerBowler);
+  if (!Number.isInteger(cap) || cap <= 0) {
+    return { maxOversPerBowler: Math.ceil(overs / 5), maxBowlersAtMax: null, isCustom: false };
+  }
+  const safeCap = Math.min(cap, overs);
+  const cnt = Number(maxBowlersAtMax);
+  return {
+    maxOversPerBowler: safeCap,
+    maxBowlersAtMax: safeCap > 1 && Number.isInteger(cnt) && cnt > 0 ? cnt : null,
+    isCustom: true,
+  };
+};
+
+/** Overs one bowler may bowl: custom rule when configured, else a fifth of the match rounded up. */
+export const bowlerQuota = (maxOvers, maxOversPerBowler = null) =>
+  resolveBowlingLimit({ maxOvers, maxOversPerBowler }).maxOversPerBowler;
+
+/** Short human description of a match's bowling rule (e.g. "Max 2 overs (1 bowler), rest 1"). */
+export const formatBowlingRule = ({ maxOvers, maxOversPerBowler, maxBowlersAtMax } = {}) => {
+  const { maxOversPerBowler: cap, maxBowlersAtMax: limit, isCustom } = resolveBowlingLimit({
+    maxOvers,
+    maxOversPerBowler,
+    maxBowlersAtMax,
+  });
+  if (limit !== null && cap > 1) {
+    return `Max ${cap} overs (${limit} bowler${limit > 1 ? "s" : ""}), rest max ${cap - 1}`;
+  }
+  return isCustom ? `Max ${cap} over${cap > 1 ? "s" : ""} per bowler` : `Max ${cap} over${cap > 1 ? "s" : ""} each (1/5th)`;
+};
 
 /** Why this bowler cannot bowl the next over (null when he can). */
-export const bowlerBlocked = ({ bowler, lastOverBowlerId, maxOvers }) => {
+export const bowlerBlocked = ({ bowler, allBowlers = [], lastOverBowlerId, maxOvers, maxOversPerBowler, maxBowlersAtMax }) => {
   if (lastOverBowlerId && Number(lastOverBowlerId) === Number(bowler.playerId)) return "Bowled the last over";
-  const quota = bowlerQuota(maxOvers);
-  if (bowler.legalBalls >= quota * 6) return `Has bowled his ${quota} over${quota > 1 ? "s" : ""}`;
+  const { maxOversPerBowler: cap, maxBowlersAtMax: limit } = resolveBowlingLimit({
+    maxOvers,
+    maxOversPerBowler,
+    maxBowlersAtMax,
+  });
+  if (bowler.legalBalls >= cap * 6) return `Has bowled his ${cap} over${cap > 1 ? "s" : ""}`;
+  if (limit !== null && cap > 1 && bowler.legalBalls >= (cap - 1) * 6) {
+    const lowerBalls = (cap - 1) * 6;
+    const othersAtMax = (allBowlers || []).filter(
+      (b) => Number(b.playerId) !== Number(bowler.playerId) && Number(b.legalBalls) > lowerBalls
+    ).length;
+    if (othersAtMax >= limit) {
+      return `Only ${limit} bowler${limit > 1 ? "s" : ""} may bowl ${cap} overs (rest max ${cap - 1})`;
+    }
+  }
   return null;
 };
 

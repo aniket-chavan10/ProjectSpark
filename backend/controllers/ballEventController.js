@@ -27,6 +27,9 @@ exports.registerBallEvent = async (req, res) => {
 
     // Emit updated live scoreboard to clients in the appropriate match room
     io.to(`match_${inputData.matchId}`).emit("scoreUpdate", liveScoreData);
+    if (liveScoreData.status === "completed") {
+      io.to("live_lobby").emit("live_matches_changed", { matchId: Number(inputData.matchId), status: "completed" });
+    }
 
     // Respond with success and fresh live scoreboard data
     res.status(201).json({ success: true, data: liveScoreData });
@@ -56,6 +59,9 @@ exports.retireBatsman = async (req, res) => {
     await conn.commit();
 
     io.to(`match_${matchId}`).emit("scoreUpdate", liveScoreData);
+    if (liveScoreData.status === "completed") {
+      io.to("live_lobby").emit("live_matches_changed", { matchId: Number(matchId), status: "completed" });
+    }
     res.status(201).json({ success: true, data: liveScoreData });
   } catch (err) {
     if (conn) await conn.rollback();
@@ -80,6 +86,7 @@ exports.undoLastBallEvent = async (req, res) => {
     await conn.beginTransaction();
 
     // Call service method to undo last ball event
+    const [[beforeUndo]] = await conn.execute(`SELECT status FROM matches WHERE match_id = ? LIMIT 1`, [matchId]);
     await ballService.undoLastBallEvent(conn, inningId, matchId, { lastBallId, survivorId });
 
     // Fetch updated live scoreboard data with enriched info
@@ -89,6 +96,9 @@ exports.undoLastBallEvent = async (req, res) => {
 
     // Emit updated live scoreboard to clients in the appropriate match room
     io.to(`match_${matchId}`).emit("scoreUpdate", liveScoreData);
+    if (beforeUndo && beforeUndo.status !== liveScoreData.status) {
+      io.to("live_lobby").emit("live_matches_changed", { matchId: Number(matchId), status: liveScoreData.status });
+    }
 
     // Respond with success and fresh live scoreboard data
     res.status(200).json({ success: true, data: liveScoreData });

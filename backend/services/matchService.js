@@ -2,6 +2,7 @@ const { withTransaction } = require("../utils/db-transaction");
 const { ScoringError } = require("../utils/errors");
 const squadService = require("./squadService");
 const banService = require("./banService");
+const tournamentStreamService = require("./tournamentStreamService");
 
 exports.setToss = async (matchId, tossWinnerId, tossDecision) => {
   return withTransaction(async (conn) => {
@@ -12,7 +13,7 @@ exports.setToss = async (matchId, tossWinnerId, tossDecision) => {
 
     // 1. Fetch tournament match details (locked, so a double tap cannot create two matches)
     const [tournamentMatches] = await conn.execute(
-      `SELECT id, tournament_id, match_no, team1_id, team2_id, venue, match_id, overs
+      `SELECT id, tournament_id, match_no, team1_id, team2_id, venue, match_id, overs, max_overs_per_bowler, max_bowlers_at_max, match_date
        FROM tournament_matches WHERE id = ? FOR UPDATE`,
       [matchId]
     );
@@ -20,11 +21,16 @@ exports.setToss = async (matchId, tossWinnerId, tossDecision) => {
     const tournamentMatch = tournamentMatches[0];
     if (!tournamentMatch) throw new ScoringError("Tournament match not found", 404);
 
-    const { team1_id, team2_id, tournament_id, match_no, venue } = tournamentMatch;
+    const { team1_id, team2_id, tournament_id, match_no, venue, match_date } = tournamentMatch;
     const totalOvers = tournamentMatch.overs || 5; // the host chose the overs when scheduling
+    const maxOversPerBowler = tournamentMatch.max_overs_per_bowler ?? null;
+    const maxBowlersAtMax = tournamentMatch.max_bowlers_at_max ?? null;
 
     if (tournamentMatch.match_id) throw new ScoringError("Toss has already been recorded for this match", 409);
     if (!team1_id || !team2_id) throw new ScoringError("Both teams of this match are not decided yet", 409);
+
+    // Require a YouTube stream link for this tournament day before the match can start
+    await tournamentStreamService.assertStreamForDay(conn, tournament_id, match_date);
 
     // The squads of both teams are frozen now (the team admins can no longer change them), and a team
     // with nobody to play stops the toss.
@@ -60,9 +66,9 @@ exports.setToss = async (matchId, tossWinnerId, tossDecision) => {
     // 4. Insert new row in matches table with toss information and initial status
     const [insertResult] = await conn.execute(
       `INSERT INTO matches
-       (tournament_id, match_no, team1_id, team2_id, date, venue, toss_winner_id, toss_decision, total_overs, status)
-       VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, 'live')`,
-      [tournament_id, match_no, team1_id, team2_id, venue, winnerId, decision, totalOvers]
+       (tournament_id, match_no, team1_id, team2_id, date, venue, toss_winner_id, toss_decision, total_overs, max_overs_per_bowler, max_bowlers_at_max, status)
+       VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, 'live')`,
+      [tournament_id, match_no, team1_id, team2_id, venue, winnerId, decision, totalOvers, maxOversPerBowler, maxBowlersAtMax]
     );
 
     const newMatchId = insertResult.insertId;

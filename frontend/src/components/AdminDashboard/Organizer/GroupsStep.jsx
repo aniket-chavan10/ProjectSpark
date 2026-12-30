@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { LuArrowRight, LuCircleCheck, LuEraser, LuGripVertical, LuPencil, LuShuffle } from "react-icons/lu";
-import { Alert, Badge, Button, Card, CardHeader, cx, EmptyState, Tabs, TeamLogo } from "../../ui/kit";
+import { Alert, Badge, Card, CardHeader, cx, EmptyState, Tabs, TeamLogo } from "../../ui/kit";
+import { btn } from "../../ui/classes";
 import { validLayouts } from "./TeamsStep";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -24,7 +25,7 @@ function TeamChip({ team, groups, value, onMove, onDragStart, disabled }) {
         e.dataTransfer.effectAllowed = "move";
         onDragStart && onDragStart(team.team_id);
       }}
-      className={cx("flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 shadow-sm", !disabled && "cursor-grab active:cursor-grabbing hover:border-emerald-300")}
+      className={cx("flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 shadow-sm transition", !disabled && "cursor-grab active:cursor-grabbing hover:border-[#0b1f3a]/35")}
     >
       {!disabled && <LuGripVertical className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />}
       <TeamLogo team={{ id: team.team_id, name: team.team_name, logo: team.logo }} size={28} />
@@ -123,22 +124,24 @@ export default function GroupsStep({ teams = [], locked, onSave, onContinue }) {
           subtitle={readOnly ? (locked ? "Matches have started, so the groups are fixed." : "These are the saved groups.") : "Drag a team onto a group, or use the menu beside its name. Teams in the same group play each other."}
           actions={
             readOnly ? (
-              <>
+              <div className="flex flex-wrap gap-2">
                 {!locked && (
-                  <Button variant="secondary" icon={LuPencil} onClick={() => setEditing(true)}>
+                  <button type="button" onClick={() => setEditing(true)} className={`${btn.secondary} py-2 text-xs`}>
+                    <LuPencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Change groups
-                  </Button>
+                  </button>
                 )}
-                <Button iconRight={LuArrowRight} onClick={onContinue}>
+                <button type="button" onClick={onContinue} className={`${btn.dark} py-2 text-xs`}>
                   Continue to schedule
-                </Button>
-              </>
+                  <LuArrowRight className="h-3.5 w-3.5 text-[#f0d17a]" aria-hidden="true" />
+                </button>
+              </div>
             ) : null
           }
         />
 
         {!readOnly && (
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Tabs
               value={count}
               onChange={changeCount}
@@ -147,13 +150,15 @@ export default function GroupsStep({ teams = [], locked, onSave, onContinue }) {
                 { id: 4, label: "4 groups" },
               ]}
             />
-            <Button variant="secondary" size="sm" icon={LuShuffle} onClick={draw}>
+            <button type="button" onClick={draw} className={`${btn.secondary} py-1.5 text-xs`}>
+              <LuShuffle className="h-3.5 w-3.5" aria-hidden="true" />
               Draw at random
-            </Button>
-            <Button variant="ghost" size="sm" icon={LuEraser} onClick={clear}>
+            </button>
+            <button type="button" onClick={clear} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800">
+              <LuEraser className="h-3.5 w-3.5" aria-hidden="true" />
               Clear
-            </Button>
-            <span className="ml-auto text-xs text-slate-500">{active.length} teams</span>
+            </button>
+            <span className="ml-auto text-xs font-semibold text-slate-500">{active.length} teams</span>
           </div>
         )}
       </Card>
@@ -193,12 +198,12 @@ export default function GroupsStep({ teams = [], locked, onSave, onContinue }) {
                 const id = Number(e.dataTransfer.getData("text/plain"));
                 if (id) move(id, g);
               }}
-              className={cx("rounded-xl border bg-white shadow-card transition-colors", over === g ? "border-emerald-500 ring-2 ring-emerald-500/30" : "border-slate-200")}
+              className={cx("rounded-2xl border bg-white shadow-[0_1px_4px_rgba(11,31,58,0.04)] transition-colors", over === g ? "border-[#0b1f3a] ring-2 ring-[#d4af57]/50" : "border-slate-200")}
             >
               <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink-900 text-sm font-bold text-white">{g}</span>
-                  <h3 className="text-sm font-semibold text-slate-900">Group {g}</h3>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0b1f3a] text-sm font-bold text-[#f0d17a]">{g}</span>
+                  <h3 className="text-sm font-bold text-[#0b1f3a]">Group {g}</h3>
                 </div>
                 <Badge tone={ok ? "green" : list.length ? "amber" : "slate"}>
                   {list.length} team{list.length === 1 ? "" : "s"}
@@ -217,16 +222,17 @@ export default function GroupsStep({ teams = [], locked, onSave, onContinue }) {
 
       {!readOnly && (
         <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-raised backdrop-blur">
-          <p className={cx("text-sm", problem ? "text-amber-800" : "text-emerald-800")}>{problem || `Ready: ${count} groups of ${sizes[0]}.`}</p>
+          <p className={cx("text-sm font-semibold", problem ? "text-amber-800" : "text-emerald-800")}>{problem || `Ready: ${count} groups of ${sizes[0]}.`}</p>
           <div className="flex gap-2">
             {alreadySaved && (
-              <Button variant="secondary" onClick={() => { setEditing(false); setAssign(Object.fromEntries(active.map((t) => [t.team_id, t.group_name || null]))); }}>
+              <button type="button" className={`${btn.secondary} py-2 text-xs`} onClick={() => { setEditing(false); setAssign(Object.fromEntries(active.map((t) => [t.team_id, t.group_name || null]))); }}>
                 Cancel
-              </Button>
+              </button>
             )}
-            <Button disabled={!!problem} busy={saving} onClick={save} iconRight={LuArrowRight}>
-              Save groups
-            </Button>
+            <button type="button" disabled={!!problem || saving} onClick={save} className={`${btn.dark} py-2 text-xs`}>
+              {saving ? "Saving…" : "Save groups"}
+              <LuArrowRight className="h-3.5 w-3.5 text-[#f0d17a]" aria-hidden="true" />
+            </button>
           </div>
         </div>
       )}

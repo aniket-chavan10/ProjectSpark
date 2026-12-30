@@ -162,7 +162,7 @@ const deletePlayer = async (req, res) => {
 };
 
 const getPlayersByTeam = async (req, res) => {
-  const adminId = req.admin?.id;
+  const adminId = req.user?.id;
 
   if (!adminId) {
     return res.status(400).json({ error: "Admin ID is required" });

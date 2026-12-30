@@ -1,4 +1,5 @@
 const replacement = require("../services/replacementService");
+const tournamentService = require("../services/tournamentService");
 const { handle, intParam } = require("../utils/handle");
 
 // The host of a tournament swaps a team that backs out for another one. All routes: host only (admin token).
@@ -14,4 +15,7 @@ exports.candidates = handle("Could not load the teams", 200, (req) => replacemen
 exports.preview = handle("Could not check the team", 200, (req) => replacement.preview(tid(req), req.user.id, intParam(req, "teamId")));
 
 // POST /tournaments/:tournamentId/replace-team   { outTeamId, inTeamId, reason }
-exports.replace = handle("Could not replace the team", 200, async (req) => ({ message: "Team replaced", ...(await replacement.replace(tid(req), req.user.id, req.body || {})) }));
+exports.replace = handle("Could not replace the team", 200, async (req) => {
+  await tournamentService.assertTournamentEditable(tid(req));
+  return { message: "Team replaced", ...(await replacement.replace(tid(req), req.user.id, req.body || {})) };
+});

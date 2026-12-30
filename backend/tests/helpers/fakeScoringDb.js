@@ -152,11 +152,15 @@ class FakeScoringDb {
     }
 
     /* -------------------------------- matches -------------------------------- */
+    if (s.startsWith("SELECT status FROM matches WHERE match_id = ?")) {
+      const m = this.matches[p[0]];
+      return rows(m ? [{ status: m.status }] : []);
+    }
     if (s.startsWith("SELECT total_overs, team1_id, team2_id, target_score, status FROM matches")) {
       return rows(this.matches[p[0]] ? [copy(this.matches[p[0]])] : []);
     }
     if (s.startsWith("SELECT total_overs, status FROM matches")) return rows([copy(this.matches[p[0]])]);
-    if (s.startsWith("SELECT total_overs FROM matches")) return rows([copy(this.matches[p[0]])]);
+    if (s.startsWith("SELECT total_overs, max_overs_per_bowler, max_bowlers_at_max FROM matches") || s.startsWith("SELECT total_overs FROM matches")) return rows([copy(this.matches[p[0]])]);
     if (s.startsWith("UPDATE matches SET target_score = ? WHERE")) {
       this.matches[p[1]].target_score = p[0];
       return ok();
@@ -174,6 +178,8 @@ class FakeScoringDb {
       this.matches[id] = {
         match_id: id,
         total_overs: p[7],
+        max_overs_per_bowler: p.length > 9 ? p[8] : null,
+        max_bowlers_at_max: p.length > 9 ? p[9] : null,
         team1_id: p[2],
         team2_id: p[3],
         target_score: null,
@@ -333,7 +339,7 @@ class FakeScoringDb {
     }
 
     /* ------------------------------ tournament_matches ------------------------------ */
-    if (s.startsWith("SELECT id, tournament_id, match_no, team1_id, team2_id, venue, match_id, overs FROM tournament_matches")) {
+    if (s.startsWith("SELECT id, tournament_id, match_no, team1_id, team2_id, venue, match_id, overs, max_overs_per_bowler, max_bowlers_at_max, match_date FROM tournament_matches") || s.startsWith("SELECT id, tournament_id, match_no, team1_id, team2_id, venue, match_id, overs, match_date FROM tournament_matches") || s.startsWith("SELECT id, tournament_id, match_no, team1_id, team2_id, venue, match_id, overs FROM tournament_matches")) {
       return rows(this.tm.filter((m) => m.id === Number(p[0])).map(copy));
     }
     if (s.startsWith("UPDATE tournament_matches SET match_id = ?, status = 'live' WHERE id = ?")) {
@@ -456,23 +462,28 @@ class FakeScoringDb {
     if (s.startsWith("SELECT id, team_name FROM teams WHERE id IN (?, ?)")) {
       return rows([p[0], p[1]].map((id) => ({ id, team_name: (this.teams && this.teams[id] && this.teams[id].team_name) || `Team ${id}` })));
     }
-    if (s.startsWith("SELECT player_id, role, batting_order, jersey_number, is_captain, is_keeper FROM match_squads WHERE tournament_match_id = ?")) {
+    if (s.startsWith("SELECT player_id, role, batting_order, jersey_number, is_captain") && s.includes("FROM match_squads WHERE tournament_match_id = ?")) {
       return rows(this.matchSquads.filter((r) => r.tournament_match_id === Number(p[0]) && r.team_id === Number(p[1])).map(copy));
     }
-    if (s.startsWith("SELECT player_id, role, batting_order, jersey_number, is_captain, is_keeper FROM tournament_squads WHERE tournament_id = ?")) {
+    if (s.startsWith("SELECT player_id, role, batting_order, jersey_number, is_captain") && s.includes("FROM tournament_squads WHERE tournament_id = ?")) {
       return rows(this.tournamentSquads.filter((r) => r.tournament_id === Number(p[0]) && r.team_id === Number(p[1])).map(copy));
     }
-    if (s.startsWith("SELECT p.player_id, 'playing' AS role")) {
+    if (s.startsWith("SELECT p.player_id, 'playing' AS role") || s.startsWith("SELECT p.player_id, IF(ts.is_playing = 1, 'playing', 'reserve') AS role")) {
       const ids = this.legacyXI[p[0]] || Array.from({ length: 11 }, (_, i) => Number(p[0]) * 100 + i + 1);
-      return rows(ids.map((id) => ({ player_id: id, role: "playing", batting_order: null, jersey_number: null, is_captain: 0, is_keeper: 0 })));
+      return rows(ids.map((id) => ({ player_id: id, role: "playing", batting_order: null, jersey_number: null, is_captain: 0, is_vice_captain: 0, is_keeper: 0 })));
     }
     if (s.startsWith("DELETE FROM match_squads WHERE tournament_match_id = ? AND team_id = ?")) {
       this.matchSquads = this.matchSquads.filter((r) => !(r.tournament_match_id === Number(p[0]) && r.team_id === Number(p[1])));
       return ok();
     }
     if (s.startsWith("INSERT INTO match_squads")) {
-      const [tournament_match_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_keeper] = p;
-      this.matchSquads.push({ tournament_match_id: Number(tournament_match_id), team_id: Number(team_id), player_id: Number(player_id), role, batting_order, jersey_number, is_captain, is_keeper });
+      if (p.length >= 9) {
+        const [tournament_match_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper] = p;
+        this.matchSquads.push({ tournament_match_id: Number(tournament_match_id), team_id: Number(team_id), player_id: Number(player_id), role, batting_order, jersey_number, is_captain, is_vice_captain, is_keeper });
+      } else {
+        const [tournament_match_id, team_id, player_id, role, batting_order, jersey_number, is_captain, is_keeper] = p;
+        this.matchSquads.push({ tournament_match_id: Number(tournament_match_id), team_id: Number(team_id), player_id: Number(player_id), role, batting_order, jersey_number, is_captain, is_vice_captain: 0, is_keeper });
+      }
       return ok();
     }
     if (s.startsWith("SELECT COUNT(*) AS n FROM match_squads ms JOIN tournament_matches tm ON tm.id = ms.tournament_match_id")) {
@@ -502,6 +513,14 @@ class FakeScoringDb {
     if (s.startsWith("UPDATE matches SET decided_by")) {
       this.matches[p[1]].decided_by = p[0];
       return ok();
+    }
+
+    /* ------------------------- tournament streams ------------------------- */
+    // Tests allow tossing unless they explicitly set this.requireStream = true (with optional this.streams = [...])
+    if (s.startsWith("SELECT id, day_number, stream_date, youtube_url FROM tournament_streams")) {
+      if (!this.requireStream) return rows([{ id: 1, day_number: 1, stream_date: p[1], youtube_url: "https://youtube.com/live/test" }]);
+      const found = (this.streams || []).filter((x) => Number(x.tournament_id) === Number(p[0]) && x.stream_date === p[1] && x.youtube_url);
+      return rows(found);
     }
 
     /* ------------------------------- bans ------------------------------- */

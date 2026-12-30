@@ -26,6 +26,7 @@ const TOURNAMENT_AWARDS = [
   { key: "player_of_tournament", label: "Player of the Tournament", base: "player_of_season" },
   { key: "tournament_best_batter", label: "Top Run Scorer", base: "best_batter" },
   { key: "tournament_best_bowler", label: "Top Wicket Taker", base: "best_bowler" },
+  { key: "tournament_best_fielder", label: "Best Fielder", base: "best_fielder" },
 ];
 const TEAM_AWARDS = [
   { key: "team_of_season", label: "Team of the Season" },
@@ -233,7 +234,230 @@ exports.unpublish = async (season) => {
 };
 
 exports.LABELS = LABELS;
+exports.TOURNAMENT_AWARDS = TOURNAMENT_AWARDS;
 exports.buildAwards = buildAwards;
 exports.pickXI = pickXI;
 exports.nominees = nominees;
 exports.PLAYER_AWARDS = PLAYER_AWARDS;
+
+/* -------------------- Organizer-decided tournament awards -------------------- */
+
+const TOURNAMENT_AWARD_KEYS = TOURNAMENT_AWARDS.map((a) => a.key);
+
+function statSummaryForAward(key, p) {
+  if (!p) return "Chosen by the organizer";
+  if (key === "tournament_best_batter") return `${p.runs} runs${p.matches ? ` · ${p.matches} mat` : ""}`;
+  if (key === "tournament_best_bowler") return `${p.wickets} wkts${p.runsConceded ? ` · ${p.runsConceded} runs` : ""}`;
+  if (key === "tournament_best_fielder") {
+    const parts = [];
+    if (p.catches) parts.push(`${p.catches} ct`);
+    if (p.runOuts) parts.push(`${p.runOuts} ro`);
+    if (p.stumpings) parts.push(`${p.stumpings} st`);
+    return parts.join(", ") || "Chosen by the organizer";
+  }
+  const bits = [];
+  if (p.runs) bits.push(`${p.runs} runs`);
+  if (p.wickets) bits.push(`${p.wickets} wkts`);
+  const f = (p.catches || 0) + (p.runOuts || 0) + (p.stumpings || 0);
+  if (f) bits.push(`${f} dism`);
+  return bits.join(" · ") || "Chosen by the organizer";
+}
+
+/**
+ * Full organizer state for one tournament's 4 awards.
+ * Nothing is auto-selected or auto-saved — the organizer explicitly chooses every winner.
+ */
+exports.getOrganizerTournamentAwardsState = async (tournamentId, adminId) => {
+  const tid = Number(tournamentId);
+  if (!Number.isInteger(tid) || tid <= 0) throw new ScoringError("Invalid tournament", 400);
+
+  const [[tour]] = await db.query(
+    `SELECT id, name, start_date, end_date, organizer_admin_id, status FROM tournaments WHERE id = ?`,
+    [tid]
+  );
+  if (!tour) throw new ScoringError("Tournament not found", 404);
+  if (Number(tour.organizer_admin_id) !== Number(adminId)) {
+    throw new ScoringError("Only the tournament organizer can choose these awards", 403);
+  }
+
+  const [[counts]] = await db.query(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed
+     FROM tournament_matches
+     WHERE tournament_id = ?`,
+    [tid]
+  );
+  const totalMatches = Number(counts?.total || 0);
+  const completedMatches = Number(counts?.completed || 0);
+  const allMatchesDone = (totalMatches > 0 && completedMatches >= totalMatches) || tour.status === "completed";
+
+  const [awardRows] = await db.query(
+    `SELECT award_key, subject_id, value_text, status, is_manual
+     FROM awards
+     WHERE tournament_id = ?
+       AND subject_type = 'player'
+       AND rank_no = 1
+       AND award_key IN (?)`,
+    [tid, TOURNAMENT_AWARD_KEYS]
+  );
+  const savedByKey = {};
+  for (const r of awardRows) {
+    if (r.status === "published" || r.is_manual === 1) {
+      savedByKey[r.award_key] = {
+        playerId: Number(r.subject_id),
+        valueText: r.value_text || "",
+        status: r.status,
+      };
+    }
+  }
+
+  const [playerRows] = await db.query(
+    `SELECT p.player_id, p.players_name, p.profile_picture, p.playing_role,
+            t.id AS team_id, t.team_name,
+            COUNT(DISTINCT s.match_id) AS matches,
+            SUM(s.runs) AS runs,
+            SUM(s.balls) AS balls,
+            SUM(s.wickets) AS wickets,
+            SUM(s.runs_conceded) AS runs_conceded,
+            SUM(s.catches) AS catches,
+            SUM(s.run_outs) AS run_outs,
+            SUM(s.stumpings) AS stumpings
+     FROM player_match_stats s
+     JOIN players_core p ON p.player_id = s.player_id
+     LEFT JOIN teams t ON t.id = s.team_id
+     WHERE s.tournament_id = ?
+     GROUP BY p.player_id, p.players_name, p.profile_picture, p.playing_role, t.id, t.team_name
+     ORDER BY SUM(s.runs) DESC, SUM(s.wickets) DESC, p.players_name ASC`,
+    [tid]
+  );
+
+  const players = playerRows.map((p) => ({
+    playerId: Number(p.player_id),
+    name: p.players_name,
+    photo: p.profile_picture || null,
+    role: p.playing_role || null,
+    teamId: p.team_id ? Number(p.team_id) : null,
+    teamName: p.team_name || null,
+    matches: Number(p.matches || 0),
+    runs: Number(p.runs || 0),
+    balls: Number(p.balls || 0),
+    wickets: Number(p.wickets || 0),
+    runsConceded: Number(p.runs_conceded || 0),
+    catches: Number(p.catches || 0),
+    runOuts: Number(p.run_outs || 0),
+    stumpings: Number(p.stumpings || 0),
+    fielding: Number(p.catches || 0) + Number(p.run_outs || 0) + Number(p.stumpings || 0),
+  }));
+
+  const seasonYear = tour.start_date
+    ? new Date(tour.start_date).getFullYear()
+    : new Date().getFullYear();
+
+  const decidedCount = TOURNAMENT_AWARD_KEYS.filter((k) => Boolean(savedByKey[k])).length;
+
+  return {
+    tournamentId: tid,
+    name: tour.name || `Tournament #${tid}`,
+    seasonYear,
+    totalMatches,
+    completedMatches,
+    allMatchesDone,
+    allAwardsSet: decidedCount >= TOURNAMENT_AWARD_KEYS.length,
+    awards: TOURNAMENT_AWARDS.map((a) => ({
+      key: a.key,
+      label: a.label,
+      playerId: savedByKey[a.key]?.playerId || null,
+      status: savedByKey[a.key]?.status || null,
+    })),
+    players,
+  };
+};
+
+/**
+ * Save & immediately publish the organizer-selected tournament awards.
+ * Uses status='published' and is_manual=1 so the organizer's picks show up immediately
+ * on the Tournament page Awards strip and award Tier 1 Royal Trophies.
+ */
+exports.saveOrganizerTournamentAwards = async (tournamentId, adminId, selections = {}) => {
+  const state = await exports.getOrganizerTournamentAwardsState(tournamentId, adminId);
+  if (!state.allMatchesDone) {
+    throw new ScoringError("Tournament awards can be decided after all matches are completed", 400);
+  }
+
+  const byPlayerId = Object.fromEntries(state.players.map((p) => [p.playerId, p]));
+  const saved = [];
+
+  for (const def of TOURNAMENT_AWARDS) {
+    const raw = selections[def.key];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const pid = Number(raw);
+    if (!Number.isInteger(pid) || pid <= 0) {
+      throw new ScoringError(`Invalid player selected for ${def.label}`, 400);
+    }
+    const [[exists]] = await db.query(`SELECT player_id FROM players_core WHERE player_id = ?`, [pid]);
+    if (!exists) throw new ScoringError(`Selected player for ${def.label} not found`, 404);
+
+    const valueText = statSummaryForAward(def.key, byPlayerId[pid]);
+    await db.query(
+      `DELETE FROM awards WHERE season_year = ? AND award_key = ? AND tournament_id = ?`,
+      [state.seasonYear, def.key, state.tournamentId]
+    );
+    await db.query(
+      `INSERT INTO awards
+         (season_year, award_key, tournament_id, subject_type, subject_id, rank_no, value_text, status, is_manual, decided_by)
+       VALUES (?, ?, ?, 'player', ?, 1, ?, 'published', 1, ?)`,
+      [state.seasonYear, def.key, state.tournamentId, pid, valueText, adminId]
+    );
+    saved.push({ key: def.key, label: def.label, playerId: pid, valueText });
+  }
+
+  if (saved.length === 0) {
+    throw new ScoringError("Choose at least one award winner before saving", 400);
+  }
+
+  // Clear public badge summary cache so Tier 1 Royal Trophies appear immediately
+  try {
+    const achievementService = require("./achievementService");
+    if (achievementService.clearSummaryCache) achievementService.clearSummaryCache();
+  } catch {}
+
+  return exports.getOrganizerTournamentAwardsState(tournamentId, adminId);
+};
+
+/**
+ * Find tournaments organized by `adminId` where all matches are finished
+ * but one or more of the 4 tournament awards haven't been chosen yet.
+ */
+exports.getPendingOrganizerAwards = async (adminId) => {
+  const [rows] = await db.query(
+    `SELECT t.id,
+            COUNT(tm.id) AS total_matches,
+            SUM(CASE WHEN tm.status = 'completed' THEN 1 ELSE 0 END) AS completed_matches,
+            (SELECT COUNT(DISTINCT a.award_key)
+             FROM awards a
+             WHERE a.tournament_id = t.id
+               AND a.subject_type = 'player'
+               AND a.rank_no = 1
+               AND a.award_key IN (?)
+               AND (a.status = 'published' OR a.is_manual = 1)) AS decided_awards
+     FROM tournaments t
+     JOIN tournament_matches tm ON tm.tournament_id = t.id
+     WHERE t.organizer_admin_id = ?
+     GROUP BY t.id
+     HAVING total_matches > 0
+        AND completed_matches >= total_matches
+        AND decided_awards < ?
+     ORDER BY t.id DESC
+     LIMIT 5`,
+    [TOURNAMENT_AWARD_KEYS, adminId, TOURNAMENT_AWARD_KEYS.length]
+  );
+
+  const pending = [];
+  for (const r of rows) {
+    try {
+      const state = await exports.getOrganizerTournamentAwardsState(r.id, adminId);
+      if (state.players.length > 0 && !state.allAwardsSet) pending.push(state);
+    } catch {}
+  }
+  return pending;
+};

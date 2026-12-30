@@ -30,6 +30,8 @@ const scoringApi = {
   setInitialPlayers: (body) => post("/live/set-initial-players", body),
   setNewBatsman: (body) => post("/live/set-new-batsman", body),
   setNewBowler: (body) => post("/live/set-new-bowler", body),
+  changeBatsman: (body) => post("/live/change-batsman", body),
+  changeBowler: (body) => post("/live/change-bowler", body),
 
   // scoring
   registerBall: (body) => post("/ball/event", body),

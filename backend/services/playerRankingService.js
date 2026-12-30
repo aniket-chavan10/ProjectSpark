@@ -2,6 +2,19 @@
 // and a player's career figures. Everything comes from player_match_stats (one row per player per match).
 
 const db = require("../dbconfigure");
+const dateOnly = require("../utils/dateOnly");
+
+const calcAge = (dob) => {
+  if (!dob) return null;
+  const iso = dateOnly(dob);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return null;
+  const now = new Date();
+  let age = now.getFullYear() - Number(m[1]);
+  const monthDiff = now.getMonth() + 1 - Number(m[2]);
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < Number(m[3]))) age -= 1;
+  return age >= 0 && age <= 120 ? age : null;
+};
 
 const CATEGORIES = ["batting", "bowling", "allrounder", "keeper"];
 
@@ -149,7 +162,15 @@ exports.careerCards = async (playerIds) => {
 exports.profile = async (playerId, { season } = {}) => {
   const { sql, params } = scopeSql({ season });
   const [rows] = await db.query(`${AGG_SQL}${sql} AND s.player_id = ? GROUP BY s.player_id`, [...params, playerId]);
-  const [[person]] = await db.query(`SELECT p.player_id, p.players_name, p.profile_picture, p.team_id, t.team_name FROM players_core p LEFT JOIN teams t ON t.id = p.team_id WHERE p.player_id = ?`, [playerId]);
+  const [[person]] = await db.query(
+    `SELECT p.player_id, p.players_name, p.profile_picture, p.team_id, t.team_name, t.logo AS team_logo,
+            p.date_of_birth, p.playing_role, p.batting_style, p.bowling_arm, p.bowling_style,
+            p.batting_position, p.is_wicket_keeper, p.jersey_number, p.city, p.bio
+     FROM players_core p
+     LEFT JOIN teams t ON t.id = p.team_id
+     WHERE p.player_id = ?`,
+    [playerId]
+  );
   if (!person) return null;
   const career = rows[0]
     ? fromRow(rows[0])
@@ -168,6 +189,18 @@ exports.profile = async (playerId, { season } = {}) => {
   );
   return {
     ...career,
+    teamLogo: person.team_logo || null,
+    dateOfBirth: person.date_of_birth ? dateOnly(person.date_of_birth) : null,
+    age: calcAge(person.date_of_birth),
+    playingRole: person.playing_role || null,
+    battingStyle: person.batting_style || null,
+    bowlingArm: person.bowling_arm || null,
+    bowlingStyle: person.bowling_style || null,
+    battingPosition: person.batting_position || null,
+    isWicketKeeper: !!person.is_wicket_keeper || person.playing_role === "wicket_keeper",
+    jerseyNumber: person.jersey_number == null ? null : Number(person.jersey_number),
+    city: person.city || null,
+    bio: person.bio || null,
     recent: log.map((r) => ({
       matchId: r.match_id, date: r.date, tournament: r.tournament_name, against: r.team1_name && r.team2_name ? `${r.team1_name} vs ${r.team2_name}` : null,
       batted: !!r.batted, runs: r.runs, balls: r.balls, notOut: !!r.not_out, dismissal: r.dismissal,

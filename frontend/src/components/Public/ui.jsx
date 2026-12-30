@@ -1,16 +1,25 @@
 // Small pieces shared by the public pages and the team dashboard: layout, data loading, cards, tables.
-import { useEffect, useState } from "react";
-import { LuMapPin } from "react-icons/lu";
+import { useEffect, useRef, useState } from "react";
+import { LuChevronRight, LuMapPin } from "react-icons/lu";
 import { Link } from "react-router-dom";
 import Navbar from "../Navbar";
 import { SparkMark } from "../layout/AppShell";
 import { fileUrl, shortDate } from "../../api/sparkApi";
 import SponsorStrip from "./Sponsors";
-import { teamCode, teamColor } from "../Scoring/scoreUtils";
+import { shortTeamName, teamCode, teamColor } from "../Scoring/scoreUtils";
 
-/** Load something when the screen opens (or `deps` change): { data, error, loading }. */
+/** Load something when the screen opens (or `deps` change): { data, error, loading, reload }. */
 export function useLoad(fn, deps = []) {
   const [state, setState] = useState({ data: null, error: "", loading: true });
+  const mountedRef = useRef(true);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     let alive = true;
     setState((s) => ({ ...s, loading: true, error: "" }));
@@ -22,7 +31,12 @@ export function useLoad(fn, deps = []) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  return state;
+  const reload = () =>
+    fnRef
+      .current()
+      .then((data) => mountedRef.current && setState({ data, error: "", loading: false }))
+      .catch(() => {});
+  return { ...state, reload };
 }
 
 export const Loading = ({ label = "Loading…" }) => (
@@ -47,22 +61,27 @@ const FOOTER = [
 
 function SiteFooter() {
   return (
-    <footer className="bg-ink-950 text-ink-300">
-      <div className="mx-auto grid max-w-[1600px] gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-10">
-        <div>
-          <Link to="/" className="inline-flex items-center gap-3 text-white" aria-label="Spark home">
-            <SparkMark size={34} />
-            <span className="font-display text-2xl font-extrabold uppercase tracking-wider">Spark</span>
+    <footer className="border-t border-white/10 bg-[#071529] text-slate-300">
+      <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-x-6 gap-y-6 px-4 py-8 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] md:gap-10 md:py-12 lg:px-10">
+        <div className="col-span-2 md:col-span-1">
+          <Link to="/" className="inline-flex items-center gap-2.5 text-white" aria-label="Spark home">
+            <SparkMark size={28} />
+            <div className="flex flex-col leading-none">
+              <span className="font-display text-xl font-extrabold uppercase tracking-[0.12em] sm:text-2xl">Spark</span>
+              <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#d4af57]">Cricket Association</span>
+            </div>
           </Link>
-          <p className="mt-4 max-w-sm text-sm leading-relaxed">Results, scorecards and rankings of the tournaments played under the association, scored ball by ball.</p>
+          <p className="mt-3 max-w-sm text-xs leading-relaxed text-slate-400 sm:text-sm">
+            Official ball-by-ball scores, tournament schedules, rankings and honours for the association.
+          </p>
         </div>
         {FOOTER.map((col) => (
           <nav key={col.title} aria-label={col.title}>
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-spark-300">{col.title}</p>
-            <ul className="mt-4 space-y-2.5 text-sm">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d4af57] sm:text-[11px]">{col.title}</p>
+            <ul className="mt-3 space-y-2 text-xs sm:mt-4 sm:space-y-2.5 sm:text-sm">
               {col.links.map(([name, to]) => (
                 <li key={name}>
-                  <Link to={to} className="font-semibold transition hover:text-white">
+                  <Link to={to} className="font-medium text-slate-300 transition hover:text-white">
                     {name}
                   </Link>
                 </li>
@@ -72,48 +91,58 @@ function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-white/10">
-        <p className="mx-auto max-w-[1600px] px-4 py-4 text-xs text-ink-400 sm:px-6 lg:px-10">© {new Date().getFullYear()} Spark · Cricket association</p>
+        <p className="mx-auto max-w-[1600px] px-4 py-3.5 text-[11px] text-slate-400 sm:px-6 sm:py-4 sm:text-xs lg:px-10">© {new Date().getFullYear()} Spark Cricket Association. All rights reserved.</p>
       </div>
     </footer>
   );
 }
 
 /** Page frame of the public site. `hero` is a full-width banner under the menu (the home page uses it). */
-export function PublicLayout({ title, subtitle, actions, children, tight, hero }) {
+export function PublicLayout({ title, subtitle, actions, children, tight, hero, fullBleed = false }) {
   return (
-    <div className="min-h-screen bg-ink-50">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#f4f6f9] text-slate-900">
       <Navbar />
       {hero}
       {title && (
-        <header className="relative overflow-hidden bg-stadium text-white">
-          <div className="pointer-events-none absolute inset-0 bg-grid-faint opacity-50 [background-size:44px_44px] [mask-image:linear-gradient(100deg,black,transparent_75%)]" aria-hidden="true" />
-          <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-spark-500/25 blur-3xl" aria-hidden="true" />
-          <div className="relative mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-4 px-4 py-10 sm:px-6 lg:px-10">
+        <header className="relative border-b border-white/10 bg-[#0b1f3a] text-white">
+          <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,rgba(255,255,255,0.03)_0%,transparent_60%)]" aria-hidden="true" />
+          <div className="relative mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-4 px-4 py-9 sm:px-6 lg:px-10">
             <div>
-              <h1 className="font-display text-4xl font-extrabold uppercase leading-none tracking-wide sm:text-5xl">{title}</h1>
-              {subtitle && <p className="mt-2 max-w-2xl text-[15px] text-ink-200">{subtitle}</p>}
+              <h1 className="font-display text-3xl font-extrabold uppercase leading-none tracking-wide sm:text-5xl">{title}</h1>
+              {subtitle && <p className="mt-2 max-w-2xl text-sm text-slate-300 sm:text-[15px]">{subtitle}</p>}
             </div>
             {actions}
           </div>
-          <div className="h-1 bg-spark-grad" aria-hidden="true" />
+          <div className="h-[2px] bg-gradient-to-r from-[#d4af57] via-[#d4af57]/40 to-transparent" aria-hidden="true" />
         </header>
       )}
-      <main className={`mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10 ${tight ? "py-4" : "py-8"}`}>{children}</main>
-      <div className="mx-auto max-w-[1600px] px-4 pb-8 sm:px-6 lg:px-10">
-        <SponsorStrip placement="footer" heading={false} className="!shadow-none" />
-      </div>
+      {fullBleed ? (
+        <main className="w-full">{children}</main>
+      ) : (
+        <main className={`mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10 ${tight ? "py-4" : "py-8"}`}>{children}</main>
+      )}
+      <SponsorStrip placement="footer" />
       <SiteFooter />
     </div>
   );
 }
 
-export const Section = ({ title, link, children, className = "" }) => (
-  <section className={`mb-10 ${className}`}>
-    <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="font-display text-3xl font-extrabold uppercase tracking-wide text-ink-950">{title}</h2>
+export const Section = ({ title, link, children, className = "", dark = false }) => (
+  <section className={`mb-10 min-w-0 ${className}`}>
+    <div className={`mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5 border-b pb-3 ${dark ? "border-white/10" : "border-slate-200"}`}>
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <span className="h-5 w-[3px] shrink-0 rounded-full bg-[#d4af57]" aria-hidden="true" />
+        <h2 className={`break-words font-display text-xl font-extrabold uppercase leading-tight tracking-[0.06em] sm:text-[26px] ${dark ? "text-white" : "text-[#0b1f3a]"}`}>{title}</h2>
+      </div>
       {link && (
-        <Link to={link.to} className="text-sm font-bold text-spark-700 hover:underline">
-          {link.label} →
+        <Link
+          to={link.to}
+          className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold uppercase tracking-wider transition sm:text-xs ${
+            dark ? "text-[#d4af57] hover:text-white" : "text-[#0f3460] hover:text-[#071529] hover:underline"
+          }`}
+        >
+          {link.label}
+          <LuChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       )}
     </div>
@@ -128,6 +157,32 @@ const initialsOf = (name = "") =>
     .slice(0, 2)
     .map((w) => w[0].toUpperCase())
     .join("");
+
+/** Shows full team name where space allows, and initials + last word (e.g. "YCC Gadhavali") on narrow/small cards. */
+export function TeamName({ name, className = "", compact = false }) {
+  const full = String(name || "").trim();
+  const short = shortTeamName(full);
+  if (!full || short === full) {
+    return (
+      <span className={className} title={full}>
+        {full}
+      </span>
+    );
+  }
+  if (compact) {
+    return (
+      <span className={className} title={full}>
+        {short}
+      </span>
+    );
+  }
+  return (
+    <span className={className} title={full}>
+      <span className="sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{full}</span>
+    </span>
+  );
+}
 
 /** A team's logo, or its initials in a colour when it has none. */
 export function TeamLogo({ team, size = 40 }) {
@@ -146,7 +201,7 @@ export function PlayerPhoto({ player, size = 40 }) {
   const url = fileUrl(player && player.photo);
   const style = { width: size, height: size, minWidth: size, fontSize: Math.max(11, size / 2.8) };
   return url ? (
-    <img src={url} alt="" style={style} className="rounded-full bg-slate-200 object-cover" />
+    <img src={url} alt="" style={style} className="rounded-full bg-slate-200 object-cover object-top" />
   ) : (
     <span style={style} className="inline-flex items-center justify-center rounded-full bg-slate-200 font-bold text-slate-600" aria-hidden="true">
       {initialsOf(player && player.name) || "?"}
@@ -170,49 +225,107 @@ const clock12 = (t) => {
   const h = +m[1];
   return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
 };
-const CARD = "group relative block w-full overflow-hidden rounded-2xl border border-ink-100 bg-white text-left shadow-card transition focus:outline-none focus-visible:ring-2 focus-visible:ring-spark-500";
+const CARD = "group flex h-full w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-[0_1px_2px_rgba(11,31,58,0.04)] transition-all hover:border-[#0f3460]/30 hover:shadow-[0_6px_18px_rgba(11,31,58,0.07)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f3460]";
 
-/** A finished match as a card; click opens the scorecard. */
-export function ResultCard({ m, onOpen }) {
+/** A finished match as a crisp sports-portal card; click opens the scorecard. */
+export function ResultCard({ m, onOpen, highlightTeamId }) {
   const scoreOf = (teamId) => m.innings.find((i) => i.teamId === teamId);
-  // on the public site a card is a link; inside a dashboard the screen opens the scorecard itself
+  const myOutcome =
+    highlightTeamId && m.winnerTeamId
+      ? Number(m.winnerTeamId) === Number(highlightTeamId)
+        ? "won"
+        : "lost"
+      : highlightTeamId && /tie/i.test(m.result || "")
+        ? "tie"
+        : null;
   const Shell = ({ children }) =>
     onOpen ? (
-      <button type="button" onClick={onOpen} className={`${CARD} hover:-translate-y-0.5 hover:shadow-raised`}>
+      <button type="button" onClick={onOpen} className={CARD}>
         {children}
       </button>
     ) : (
-      <Link to={`/matches/${m.matchId}`} className={`${CARD} hover:-translate-y-0.5 hover:shadow-raised`}>
+      <Link to={`/matches/${m.matchId}`} className={CARD}>
         {children}
       </Link>
     );
   return (
     <Shell>
-      <div className="flex items-center justify-between gap-3 bg-ink-950 px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink-200">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
         <span className="truncate">
-          {m.tournament || "Match"} · {m.stageLabel}
+          {m.tournament || "Match"}
+          {m.stageLabel ? ` · ${m.stageLabel}` : ""}
         </span>
-        <span className="shrink-0 text-spark-300">{shortDate(m.date)}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {myOutcome === "won" && (
+            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-emerald-700 ring-1 ring-inset ring-emerald-200/80">
+              Won
+            </span>
+          )}
+          {myOutcome === "lost" && (
+            <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-rose-700 ring-1 ring-inset ring-rose-200/80">
+              Lost
+            </span>
+          )}
+          {myOutcome === "tie" && (
+            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-amber-800 ring-1 ring-inset ring-amber-200/80">
+              Tie
+            </span>
+          )}
+          <span className="text-slate-400">{shortDate(m.date)}</span>
+        </span>
       </div>
-      <div className="space-y-1 px-4 py-3">
+      <div className="flex-1 space-y-3 px-4 py-4">
         {m.teams.map((t) => {
           const s = scoreOf(t.id);
           const won = m.winnerTeamId === t.id;
           return (
-            <div key={t.id} className="flex items-center justify-between gap-3 py-1">
+            <div key={t.id} className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-2.5">
-                <TeamLogo team={t} size={32} />
-                <span className={`truncate text-[15px] ${won ? "font-extrabold text-ink-950" : "font-semibold text-ink-600"}`}>{t.name}</span>
-                {won && <span className="h-1.5 w-1.5 rounded-full bg-spark-500" aria-hidden="true" />}
+                <TeamLogo team={t} size={30} />
+                <TeamName name={t.name} className={`truncate text-[14px] ${won ? "font-bold text-slate-950" : "font-medium text-slate-500"}`} />
+                {won && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0f3460]" aria-hidden="true" />}
               </span>
-              <span className={`shrink-0 tabular-nums ${won ? "font-display text-2xl font-extrabold text-ink-950" : "font-display text-xl font-bold text-ink-400"}`}>
-                {s ? `${s.runs}/${s.wickets}` : "—"} {s && <span className="font-sans text-xs font-semibold text-ink-400">({s.overs})</span>}
+              <span className={`shrink-0 text-[15px] tabular-nums ${won ? "font-bold text-slate-950" : "font-semibold text-slate-500"}`}>
+                {s ? `${s.runs}/${s.wickets}` : "—"}
+                {s && <span className="ml-1.5 text-[11px] font-normal text-slate-400">({s.overs})</span>}
               </span>
             </div>
           );
         })}
       </div>
-      <p className="bg-gradient-to-r from-spark-50 to-transparent px-4 py-2 text-xs font-bold text-spark-800">{m.result || "Result"}</p>
+      <div className="border-t border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-semibold text-slate-700" title={m.result || "Completed"}>
+            {(() => {
+              const raw = m.result || "Completed";
+              let short = raw;
+              (m.teams || []).forEach((t) => {
+                if (!t?.name) return;
+                const abbr = shortTeamName(t.name);
+                if (abbr && abbr !== t.name) {
+                  short = short.replace(t.name, abbr);
+                }
+              });
+              if (short === raw) return raw;
+              return (
+                <>
+                  <span className="sm:hidden">{short}</span>
+                  <span className="hidden sm:inline">{raw}</span>
+                </>
+              );
+            })()}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#0f3460] transition-colors group-hover:text-[#071529]">
+            Scorecard
+            <LuChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </div>
+        {m.playerOfMatch?.name && (
+          <p className="mt-1 truncate text-[11px] font-medium text-slate-500">
+            MOTM: <span className="font-semibold text-slate-700">{m.playerOfMatch.name}</span>
+          </p>
+        )}
+      </div>
     </Shell>
   );
 }
@@ -220,30 +333,32 @@ export function ResultCard({ m, onOpen }) {
 export function FixtureCard({ f }) {
   return (
     <div className={CARD}>
-      <div className="flex items-center justify-between gap-3 bg-ink-950 px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink-200">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
         <span className="truncate">
-          {f.tournament} · {f.stageLabel}
+          {f.tournament}
+          {f.stageLabel ? ` · ${f.stageLabel}` : ""}
         </span>
-        <span className="shrink-0 text-spark-300">
+        <span className="shrink-0 text-slate-600">
           {shortDate(f.date)} · {clock12(f.time)}
         </span>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-4">
-        {f.teams.map((t, i) => [
-          i === 1 && (
-            <span key="vs" className="rounded-lg bg-ink-100 px-2 py-1 text-[10px] font-extrabold uppercase tracking-widest text-ink-500">
-              vs
-            </span>
-          ),
-          <div key={t.id} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
-            <TeamLogo team={t} size={44} />
-            <span className="w-full truncate text-sm font-bold text-ink-900">{t.name}</span>
-          </div>,
-        ])}
+      <div className="flex flex-1 items-center justify-between gap-3 px-4 py-4">
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+          <TeamLogo team={f.teams[0]} size={38} />
+          <TeamName name={f.teams[0]?.name} compact className="w-full truncate text-[13px] font-semibold text-slate-900" />
+        </div>
+        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+          vs
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+          <TeamLogo team={f.teams[1]} size={38} />
+          <TeamName name={f.teams[1]?.name} compact className="w-full truncate text-[13px] font-semibold text-slate-900" />
+        </div>
       </div>
       {f.venue && (
-        <p className="flex items-center gap-1.5 border-t border-ink-100 bg-ink-50/60 px-4 py-2 text-xs text-ink-500">
-          <LuMapPin className="h-3.5 w-3.5" aria-hidden="true" /> {f.venue}
+        <p className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+          <LuMapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+          <span className="truncate">{f.venue}</span>
         </p>
       )}
     </div>
