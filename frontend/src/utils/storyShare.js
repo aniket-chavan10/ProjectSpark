@@ -185,6 +185,27 @@ function wrapText(ctx, text, maxWidth) {
   return lines;
 }
 
+/** Drop middle name(s) ("Roshan Suresh Kadam" -> "Roshan Kadam") for cleaner share cards. */
+function firstLastName(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(" ");
+  return `${parts[0]} ${parts[parts.length - 1]}`;
+}
+
+/** Add a cache-busting query param for cross-origin images so canvas never hits a non-CORS cached response. */
+function corsSafeUrl(src) {
+  const s = String(src || "").trim();
+  if (!/^https?:\/\//i.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (typeof window !== "undefined" && u.origin === window.location.origin) return s;
+    if (!u.searchParams.has("cors")) u.searchParams.set("cors", "1");
+    return u.toString();
+  } catch {
+    return s;
+  }
+}
+
 function loadImage(src) {
   return new Promise((resolve) => {
     if (!src) {
@@ -195,7 +216,7 @@ function loadImage(src) {
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = corsSafeUrl(src);
   });
 }
 
@@ -955,7 +976,7 @@ export async function generatePlayerCardStoryBlob({
     ctx.font = `900 210px ${DISPLAY_FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const init = String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("");
+    const init = String(firstLastName(name) || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("");
     ctx.fillText(init || "?", ix + iw / 2, iy + photoH / 2);
   }
 
@@ -1043,7 +1064,7 @@ export async function generatePlayerCardStoryBlob({
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
   ctx.font = `900 94px ${DISPLAY_FONT}`;
-  let pName = String(name || "PLAYER").toUpperCase();
+  let pName = String(firstLastName(name) || "PLAYER").toUpperCase();
   while (pName.length > 4 && ctx.measureText(pName).width > iw - 64) {
     pName = `${pName.slice(0, -2)}…`;
   }
@@ -1186,7 +1207,9 @@ export async function generateMonthlyCardStoryBlob(card) {
 
   const meta = MONTHLY_SHORT[card?.category] || MONTHLY_SHORT.best_allrounder;
   const hypeLine = CATEGORY_HYPE[card?.category] || "TOP PERFORMER OF THE MONTH";
-  const playerName = card?.playerName || card?.teamName || "MONTHLY STAR";
+  const isTeamCard = Boolean(card?.isTeam || card?.category === "best_team");
+  const rawName = card?.playerName || card?.teamName || "MONTHLY STAR";
+  const playerName = isTeamCard ? rawName : firstLastName(rawName) || rawName;
   const teamName = card?.teamName || "";
   const year = String(card?.seasonYear || new Date().getFullYear());
   const shortYear = year.slice(-2);
