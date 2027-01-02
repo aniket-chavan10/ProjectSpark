@@ -121,29 +121,32 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
           className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[62%] bg-gradient-to-t from-[#050d1a]/80 via-[#050d1a]/35 to-transparent sm:h-[52%]"
         />
 
-        {/* Subtle side-safe bottom content row: frosted navy card for crisp readability over busy photos */}
+        {/* Subtle side-safe bottom content row: tight per-line broadcast highlights (keeps faces visible) */}
         <div className="absolute inset-x-0 bottom-0 z-30">
-          <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2.5 px-3 pb-3 pt-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:px-6 sm:pb-6 lg:px-10 lg:pb-8">
-            {/* Title & Description inside a sleek frosted dark-navy panel */}
-            <div
-              key={slide.id ?? idx}
-              className="min-w-0 max-w-2xl animate-fade-in rounded-xl border border-white/15 border-l-[3px] border-l-[#d4af57] bg-[#061326]/80 px-3.5 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.4)] backdrop-blur-md sm:px-5 sm:py-4"
-            >
+          <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2 px-3 pb-2.5 pt-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:px-6 sm:pb-6 lg:px-10 lg:pb-8">
+            {/* Title & Description with per-line box-decoration-clone strips (no big card blocking the photo) */}
+            <div key={slide.id ?? idx} className="min-w-0 max-w-2xl animate-fade-in space-y-1.5 sm:space-y-2">
               {slide.title && (
-                <h1 className="line-clamp-2 text-[15px] font-extrabold leading-snug tracking-tight text-white sm:text-xl sm:leading-tight lg:text-[30px] lg:leading-[1.2]">
-                  {slide.title}
+                <h1 className="line-clamp-2 text-[14px] font-extrabold leading-[1.45] tracking-tight text-white sm:text-xl sm:leading-[1.4] lg:text-[30px] lg:leading-[1.35]">
+                  <span className="border-l-[3px] border-[#d4af57] bg-[#061326]/85 px-2 py-0.5 shadow-sm backdrop-blur-[2px] [box-decoration-break:clone] [-webkit-box-decoration-break:clone] sm:px-3 sm:py-1">
+                    {slide.title}
+                  </span>
                 </h1>
               )}
               {slide.description && (
-                <p className="mt-1 line-clamp-2 text-[11.5px] font-medium leading-relaxed text-slate-200/95 sm:mt-1.5 sm:text-[13.5px] lg:text-[15px]">
-                  {slide.description}
+                <p className="hidden line-clamp-2 text-[13px] font-medium leading-[1.6] text-slate-100 sm:block lg:text-[15px]">
+                  <span className="bg-[#061326]/75 px-2.5 py-0.5 backdrop-blur-[2px] [box-decoration-break:clone] [-webkit-box-decoration-break:clone]">
+                    {slide.description}
+                  </span>
                 </p>
               )}
               {isRealSlide && (
-                <span className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-[#d4af57] sm:mt-2 sm:text-xs">
-                  Read news
-                  <LuArrowRight className="h-3.5 w-3.5 transition-transform group-hover/carousel:translate-x-1" aria-hidden="true" />
-                </span>
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded bg-[#d4af57] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#061326] shadow-sm transition group-hover/carousel:bg-[#e5c26c] sm:px-2.5 sm:py-1 sm:text-[11px]">
+                    Read news
+                    <LuArrowRight className="h-3 w-3 transition-transform group-hover/carousel:translate-x-0.5" aria-hidden="true" />
+                  </span>
+                </div>
               )}
             </div>
 
