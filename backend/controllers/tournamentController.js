@@ -1,3 +1,4 @@
+const upload = require('../middlewares/uploadMiddleware');
 const tournamentService = require('../services/tournamentService');
 const scheduleService = require('../services/tournamentScheduleService');
 const tournamentStreamService = require('../services/tournamentStreamService');
@@ -7,7 +8,7 @@ exports.createTournamentFromSchedule = async (req, res) => {
   try {
     const organizerAdminId = req.user.id;
     const { tentative_id, name, venue } = req.body;
-    const banner_image = req.file ? `uploads/${req.file.filename}` : null;
+    const banner_image = upload.storedPath(req.file);
 
     if (!tentative_id || !name || !venue ) {
       return res.status(400).json({ error: 'All fields are required' });
@@ -69,7 +70,7 @@ exports.updateTournament = async (req, res) => {
     const tournamentId = req.params.tournamentId;
     const updateData = { ...(req.body || {}) };
     if (req.file) {
-      updateData.banner_image = `uploads/${req.file.filename}`;
+      updateData.banner_image = upload.storedPath(req.file);
     }
     const organizer_admin_id = req.user.id;
     const userRole = req.user.role;
@@ -348,7 +349,7 @@ exports.uploadPrizeSponsorPhoto = async (req, res) => {
     }
     if (!req.file) return res.status(400).json({ error: "Please select an image" });
 
-    res.status(201).json({ path: `uploads/${req.file.filename}` });
+    res.status(201).json({ path: upload.storedPath(req.file) });
   } catch (err) {
     console.error("uploadPrizeSponsorPhoto error:", err);
     res.status(err.status || 500).json({ error: err.message || "Could not upload photo" });

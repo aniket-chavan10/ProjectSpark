@@ -2,6 +2,7 @@
 // and shares it via the native share sheet (mobile -> Instagram Stories) or downloads it.
 
 import { fileUrl } from "./files";
+import { publicApi } from "../api/sparkApi";
 
 const STORY_W = 1080;
 const STORY_H = 1920;
@@ -223,8 +224,137 @@ export function slugifyFilename(parts) {
       .join("-")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "spark-badge"
+      .replace(/^-+|-+$/g, "") || "snicko-card"
   );
+}
+
+/** Loads the crisp local Snicko PNG mark for stamping onto exported share cards & posters. */
+export function loadSnickoLogo() {
+  return loadImage("/snicko-logo.png");
+}
+
+/** Loads the active association branding (name, tagline, logo image) from the public API. */
+export async function loadAssociationBranding() {
+  try {
+    const res = await publicApi.homeContent();
+    const b = res && res.branding ? res.branding : {};
+    const name = String(b.name || "").trim() || "Cricket Association";
+    const tagline = String(b.tagline || "").trim();
+    const logoImg = b.logo ? await loadImage(fileUrl(b.logo)) : null;
+    return { name, tagline, logo: b.logo || null, logoImg };
+  } catch {
+    return { name: "Cricket Association", tagline: "", logo: null, logoImg: null };
+  }
+}
+
+/** Draws an association brand pill ("[logo] ASSOCIATION NAME") centered at (cx, cy). */
+export function drawAssociationHeaderPill(ctx, cx, cy, assoc, {
+  height = 68,
+  logoSize = 42,
+  fontSize = 26,
+  bg = "rgba(255,255,255,0.07)",
+  border = "rgba(212,175,87,0.45)",
+  color = "#ffffff",
+  gap = 16,
+  padX = 32,
+  maxWidth = STORY_W - 160,
+} = {}) {
+  const label = String(assoc?.name || "CRICKET ASSOCIATION").toUpperCase();
+  ctx.save();
+  ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = "middle";
+  const hasLogo = Boolean(assoc?.logoImg);
+  let shown = label;
+  const maxTextW = maxWidth - padX * 2 - (hasLogo ? logoSize + gap : 0);
+  while (shown.length > 4 && ctx.measureText(shown).width > maxTextW) {
+    shown = `${shown.slice(0, -2)}…`;
+  }
+  const textW = ctx.measureText(shown).width;
+  const innerW = (hasLogo ? logoSize + gap : 0) + textW;
+  const pillW = Math.min(maxWidth, innerW + padX * 2);
+  const x = cx - pillW / 2;
+  const y = cy - height / 2;
+
+  roundRect(ctx, x, y, pillW, height, height / 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  let cursorX = x + (pillW - innerW) / 2;
+  if (hasLogo) {
+    ctx.save();
+    roundRect(ctx, cursorX, cy - logoSize / 2, logoSize, logoSize, Math.round(logoSize * 0.22));
+    ctx.clip();
+    ctx.drawImage(assoc.logoImg, cursorX, cy - logoSize / 2, logoSize, logoSize);
+    ctx.restore();
+    cursorX += logoSize + gap;
+  }
+  ctx.textAlign = "left";
+  ctx.fillStyle = color;
+  ctx.fillText(shown, cursorX, cy + 1);
+  ctx.restore();
+}
+
+/** Draws a tasteful "POWERED BY [SNICKO] · snicko.in" pill centered at (cx, cy). */
+export function drawSnickoFooterPill(ctx, cx, cy, logoImg, {
+  height = 54,
+  logoHeight = 20,
+  prefix = "POWERED BY",
+  domain = "snicko.in",
+  bg = "rgba(7, 21, 41, 0.92)",
+  border = "rgba(212, 175, 87, 0.48)",
+  textColor = "rgba(255, 255, 255, 0.72)",
+  domainColor = "#f0d17a",
+  fontSize = 18,
+  gap = 12,
+  padX = 28,
+} = {}) {
+  ctx.save();
+  ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = "middle";
+  const prefixW = prefix ? ctx.measureText(prefix).width : 0;
+  const domainText = domain ? `·  ${domain}` : "";
+  const domainW = domainText ? ctx.measureText(domainText).width : 0;
+  const logoRatio = logoImg && logoImg.height > 0 ? logoImg.width / logoImg.height : 5.46;
+  const logoW = logoImg ? logoHeight * logoRatio : ctx.measureText("SNICKO").width;
+
+  const totalInner =
+    (prefix ? prefixW + gap : 0) +
+    logoW +
+    (domainText ? gap + domainW : 0);
+  const pillW = totalInner + padX * 2;
+  const x = cx - pillW / 2;
+  const y = cy - height / 2;
+
+  roundRect(ctx, x, y, pillW, height, height / 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = Math.max(1.25, height * 0.032);
+  ctx.stroke();
+
+  let cursorX = x + padX;
+  ctx.textAlign = "left";
+  if (prefix) {
+    ctx.fillStyle = textColor;
+    ctx.fillText(prefix, cursorX, cy + 0.5);
+    cursorX += prefixW + gap;
+  }
+  if (logoImg) {
+    ctx.drawImage(logoImg, cursorX, cy - logoHeight / 2, logoW, logoHeight);
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("SNICKO", cursorX, cy + 0.5);
+  }
+  cursorX += logoW;
+  if (domainText) {
+    cursorX += gap;
+    ctx.fillStyle = domainColor;
+    ctx.fillText(domainText, cursorX, cy + 0.5);
+  }
+  ctx.restore();
 }
 
 /**
@@ -284,22 +414,16 @@ export async function generateAchievementStoryBlob({
   ctx.stroke();
   ctx.restore();
 
-  // 5. Brand mark pill at top
-  ctx.save();
-  const brandText = "⚡ SPARK";
-  ctx.font = "800 32px system-ui, -apple-system, sans-serif";
-  const brandW = ctx.measureText(brandText).width + 72;
-  roundRect(ctx, (STORY_W - brandW) / 2, 136, brandW, 68, 34);
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.18)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = "#ffffff";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(brandText, STORY_W / 2, 171);
-  ctx.restore();
+  // 5. Association brand pill at top (Snicko stays cleanly at bottom)
+  const [snickoLogo, assoc] = await Promise.all([loadSnickoLogo(), loadAssociationBranding()]);
+  drawAssociationHeaderPill(ctx, STORY_W / 2, 170, assoc, {
+    height: 68,
+    logoSize: 42,
+    fontSize: 26,
+    bg: "rgba(255,255,255,0.07)",
+    border: "rgba(212,175,87,0.45)",
+    color: "#ffffff",
+  });
 
   // 6. Eyebrow badge pill
   const label = (eyebrow || theme.eyebrow).toUpperCase();
@@ -446,21 +570,27 @@ export async function generateAchievementStoryBlob({
     ctx.restore();
   }
 
-  // 12. Footer
+  // 12. Footer with Snicko stamp
   ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.45)";
-  ctx.font = "700 24px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(footer, STORY_W / 2, STORY_H - 134);
-
   const botLine = ctx.createLinearGradient(220, 0, STORY_W - 220, 0);
   botLine.addColorStop(0, "transparent");
   botLine.addColorStop(0.5, "rgba(255,255,255,0.22)");
   botLine.addColorStop(1, "transparent");
   ctx.fillStyle = botLine;
-  ctx.fillRect(220, STORY_H - 180, STORY_W - 440, 2);
+  ctx.fillRect(220, STORY_H - 188, STORY_W - 440, 2);
   ctx.restore();
+
+  drawSnickoFooterPill(ctx, STORY_W / 2, STORY_H - 126, snickoLogo, {
+    height: 60,
+    logoHeight: 22,
+    prefix: "POWERED BY",
+    domain: "snicko.in",
+    bg: "rgba(255,255,255,0.06)",
+    border: "rgba(212,175,87,0.42)",
+    fontSize: 19,
+    gap: 14,
+    padX: 30,
+  });
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -716,15 +846,19 @@ export async function generatePlayerCardStoryBlob({
   drawStadiumAtmosphere(ctx, { isGold: isStar, ghostWord: ghost });
 
   // Load images safely
-  const [photoImg, logoImg] = await Promise.all([
+  const [photoImg, logoImg, assoc] = await Promise.all([
     photoUrl ? loadImage(fileUrl(photoUrl)) : Promise.resolve(null),
     teamLogoUrl ? loadImage(fileUrl(teamLogoUrl)) : Promise.resolve(null),
+    loadAssociationBranding(),
   ]);
 
-  // Top Poster Headline
+  // Top association name & headline
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ctx.font = `700 21px ${SANS_FONT}`;
+  ctx.fillText(String(assoc.name || "CRICKET ASSOCIATION").toUpperCase(), STORY_W / 2, 84);
   ctx.fillStyle = isStar ? "#f3d478" : "#93c5fd";
   ctx.font = `800 24px ${SANS_FONT}`;
   ctx.fillText(isStar ? "★  CONGRATULATIONS  ★" : "OFFICIAL PLAYER SPOTLIGHT", STORY_W / 2, 134);
@@ -964,19 +1098,20 @@ export async function generatePlayerCardStoryBlob({
     1548
   );
 
-  // Sleek footer pill
-  const fTxt = "SPARK CRICKET ASSOCIATION";
-  ctx.font = `800 22px ${SANS_FONT}`;
-  const fw = ctx.measureText(fTxt).width + 64;
-  ctx.fillStyle = "rgba(255,255,255,0.06)";
-  ctx.strokeStyle = isStar ? "rgba(212,175,87,0.45)" : "rgba(255,255,255,0.18)";
-  ctx.lineWidth = 2;
-  roundRect(ctx, STORY_W / 2 - fw / 2, 1618, fw, 54, 27);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = isStar ? "#f3d478" : "rgba(255,255,255,0.78)";
-  ctx.fillText(fTxt, STORY_W / 2, 1646);
+  // Sleek Snicko footer pill
   ctx.restore();
+  const snickoLogoPlayer = await loadSnickoLogo();
+  drawSnickoFooterPill(ctx, STORY_W / 2, 1646, snickoLogoPlayer, {
+    height: 58,
+    logoHeight: 21,
+    prefix: "POWERED BY",
+    domain: "snicko.in",
+    bg: "rgba(255,255,255,0.06)",
+    border: isStar ? "rgba(212,175,87,0.48)" : "rgba(255,255,255,0.22)",
+    fontSize: 19,
+    gap: 14,
+    padX: 30,
+  });
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -1062,18 +1197,22 @@ export async function generateMonthlyCardStoryBlob(card) {
   // 1. Dramatic stadium spotlights + sunburst rays + bokeh + ghost wordmark
   drawStadiumAtmosphere(ctx, { isGold: true, ghostWord: meta.short === "TEAM" ? "CHAMP" : "STAR" });
 
-  const [photoImg, logoImg] = await Promise.all([
+  const [photoImg, logoImg, assoc] = await Promise.all([
     card?.photo ? loadImage(fileUrl(card.photo)) : Promise.resolve(null),
     card?.teamLogo ? loadImage(fileUrl(card.teamLogo)) : Promise.resolve(null),
+    loadAssociationBranding(),
   ]);
 
-  // 2. Hero Congratulations Lockup
+  // 2. Association line + Hero Congratulations Lockup
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,0.76)";
+  ctx.font = `700 21px ${SANS_FONT}`;
+  ctx.fillText(String(assoc.name || "CRICKET ASSOCIATION").toUpperCase(), STORY_W / 2, 72);
   ctx.fillStyle = "#fde68a";
   ctx.font = `800 25px ${SANS_FONT}`;
-  ctx.fillText("★   CONGRATULATIONS   ★", STORY_W / 2, 114);
+  ctx.fillText("★   CONGRATULATIONS   ★", STORY_W / 2, 116);
   ctx.restore();
 
   const awardHeadline = card?.categoryLabel ? String(card.categoryLabel).toUpperCase() : meta.label;
@@ -1319,31 +1458,37 @@ export async function generateMonthlyCardStoryBlob(card) {
   }
 
   ctx.fillStyle = "rgba(253, 230, 138, 0.9)";
-  ctx.font = `800 24px ${SANS_FONT}`;
-  ctx.fillText(`SPARK · ${year}`, fx + fw / 2, fy + fh - 102);
+  ctx.font = `800 22px ${SANS_FONT}`;
+  const shieldFoot = `${String(assoc.name || "ASSOCIATION").toUpperCase()} · ${year}`;
+  let shownShieldFoot = shieldFoot;
+  while (shownShieldFoot.length > 8 && ctx.measureText(shownShieldFoot).width > fw - 90) {
+    shownShieldFoot = `${shownShieldFoot.slice(0, -10)}… · ${year}`;
+  }
+  ctx.fillText(shownShieldFoot, fx + fw / 2, fy + fh - 102);
 
   ctx.restore(); // end shield clip
 
-  // 4. Bottom hype callout + Association Badge
+  // 4. Bottom hype callout + Snicko stamp
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#fde68a";
   ctx.font = `900 38px ${DISPLAY_FONT}`;
   ctx.fillText(hypeLine, STORY_W / 2, 1580);
-
-  const fTxt = "SPARK CRICKET ASSOCIATION";
-  ctx.font = `800 22px ${SANS_FONT}`;
-  const fwPill = ctx.measureText(fTxt).width + 64;
-  ctx.fillStyle = "rgba(212, 175, 87, 0.12)";
-  ctx.strokeStyle = "rgba(243, 212, 120, 0.45)";
-  ctx.lineWidth = 2;
-  roundRect(ctx, STORY_W / 2 - fwPill / 2, 1648, fwPill, 54, 27);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#fef3c7";
-  ctx.fillText(fTxt, STORY_W / 2, 1676);
   ctx.restore();
+
+  const snickoLogoMonthly = await loadSnickoLogo();
+  drawSnickoFooterPill(ctx, STORY_W / 2, 1676, snickoLogoMonthly, {
+    height: 60,
+    logoHeight: 22,
+    prefix: "POWERED BY",
+    domain: "snicko.in",
+    bg: "rgba(212, 175, 87, 0.12)",
+    border: "rgba(243, 212, 120, 0.48)",
+    fontSize: 19,
+    gap: 14,
+    padX: 30,
+  });
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {

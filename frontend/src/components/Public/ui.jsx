@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { LuChevronRight, LuMapPin } from "react-icons/lu";
 import { Link } from "react-router-dom";
 import Navbar from "../Navbar";
-import { SparkMark } from "../layout/AppShell";
 import { fileUrl, shortDate } from "../../api/sparkApi";
+import { AssociationLogo, useBranding } from "../../contexts/BrandingContext";
 import SponsorStrip from "./Sponsors";
 import { shortTeamName, teamCode, teamColor } from "../Scoring/scoreUtils";
+import { YouTubeIcon } from "./TournamentCard";
 
 /** Load something when the screen opens (or `deps` change): { data, error, loading, reload }. */
 export function useLoad(fn, deps = []) {
@@ -60,15 +61,18 @@ const FOOTER = [
 ];
 
 function SiteFooter() {
+  const brand = useBranding();
   return (
     <footer className="border-t border-white/10 bg-[#071529] text-slate-300">
       <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-x-6 gap-y-6 px-4 py-8 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] md:gap-10 md:py-12 lg:px-10">
         <div className="col-span-2 md:col-span-1">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-white" aria-label="Spark home">
-            <SparkMark size={28} />
+          <Link to="/" className="inline-flex items-center gap-2.5 text-white" aria-label={`${brand.name} home`}>
+            <AssociationLogo size={32} />
             <div className="flex flex-col leading-none">
-              <span className="font-display text-xl font-extrabold uppercase tracking-[0.12em] sm:text-2xl">Spark</span>
-              <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#d4af57]">Cricket Association</span>
+              <span className="font-display text-xl font-extrabold uppercase tracking-[0.1em] sm:text-2xl">{brand.name}</span>
+              {brand.tagline && (
+                <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.22em] text-[#d4af57]">{brand.tagline}</span>
+              )}
             </div>
           </Link>
           <p className="mt-3 max-w-sm text-xs leading-relaxed text-slate-400 sm:text-sm">
@@ -91,7 +95,15 @@ function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-white/10">
-        <p className="mx-auto max-w-[1600px] px-4 py-3.5 text-[11px] text-slate-400 sm:px-6 sm:py-4 sm:text-xs lg:px-10">© {new Date().getFullYear()} Spark Cricket Association. All rights reserved.</p>
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-[11px] text-slate-400 sm:px-6 sm:py-4 sm:text-xs lg:px-10">
+          <p>© {new Date().getFullYear()} {brand.name}. All rights reserved.</p>
+          {brand.showPoweredBy && (
+            <span className="inline-flex items-center gap-2 text-[10.5px] font-medium uppercase tracking-[0.14em] text-slate-400/90">
+              <span>Powered by</span>
+              <img src="/snicko-logo.png" alt="SNICKO" className="h-[13px] w-auto object-contain opacity-90 transition hover:opacity-100" />
+            </span>
+          )}
+        </div>
       </div>
     </footer>
   );
@@ -320,10 +332,45 @@ export function ResultCard({ m, onOpen, highlightTeamId }) {
             <LuChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         </div>
-        {m.playerOfMatch?.name && (
-          <p className="mt-1 truncate text-[11px] font-medium text-slate-500">
-            MOTM: <span className="font-semibold text-slate-700">{m.playerOfMatch.name}</span>
-          </p>
+        {(m.playerOfMatch?.name || m.watchUrl) && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-[11px] font-medium text-slate-500">
+              {m.playerOfMatch?.name ? (
+                <>
+                  MOTM: <span className="font-semibold text-slate-700">{m.playerOfMatch.name}</span>
+                </>
+              ) : (
+                <span />
+              )}
+            </p>
+            {m.watchUrl && (
+              <span
+                role="link"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  window.open(m.watchUrl, "_blank", "noopener,noreferrer");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.open(m.watchUrl, "_blank", "noopener,noreferrer");
+                  }
+                }}
+                title={
+                  m.watchOffsetSeconds != null && m.watchOffsetSeconds > 0
+                    ? `Watch match on YouTube (starts at ${Math.floor(m.watchOffsetSeconds / 60)}m)`
+                    : "Watch match on YouTube"
+                }
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[10.5px] font-bold text-red-700 transition hover:bg-red-100"
+              >
+                <YouTubeIcon className="h-2.5 w-3.5 shrink-0" />
+                Watch match
+              </span>
+            )}
+          </div>
         )}
       </div>
     </Shell>

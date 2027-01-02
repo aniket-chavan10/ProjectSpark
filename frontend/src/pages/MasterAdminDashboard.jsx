@@ -41,6 +41,7 @@ import BulkTeamEntry from "../components/MasterAdminDashboard/BulkTeamEntry";
 import ChangePasswordCard from "../components/ui/ChangePasswordCard";
 import masterAdminApi from "../api/masterAdminApi";
 import { associationApi } from "../api/sparkApi";
+import { clearMasterSession, getActiveMasterToken, getTokenExpiryMs } from "../utils/session";
 
 const TITLES = {
   overview: "Overview",
@@ -56,7 +57,7 @@ const TITLES = {
   awards: "Awards",
   monthlyCards: "Monthly Stars",
   announcements: "Announcements",
-  homeBanner: "Home banner & ticker",
+  homeBanner: "Branding, banner & ticker",
   bans: "Bans",
   sponsors: "Sponsors",
   backups: "Backups",
@@ -69,7 +70,36 @@ const MasterAdminDashboard = () => {
   const [teamFocus, setTeamFocus] = useState(null); // a team to open on the Teams screen (from Players, Hosts ...)
   const navigate = useNavigate();
 
-  const signedIn = !!localStorage.getItem("masterAuthToken");
+  const [masterToken, setMasterToken] = useState(() => getActiveMasterToken());
+  const signedIn = Boolean(masterToken);
+
+  // Keep master session synchronized across tabs and auto-logout when JWT expires
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === "masterAuthToken" || e.key === null) {
+        setMasterToken(getActiveMasterToken());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!masterToken) return undefined;
+    const exp = getTokenExpiryMs(masterToken);
+    if (exp == null) return undefined;
+    const msLeft = exp - Date.now();
+    if (msLeft <= 0) {
+      clearMasterSession();
+      setMasterToken(null);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      clearMasterSession();
+      setMasterToken(null);
+    }, Math.min(msLeft, 2147483647));
+    return () => clearTimeout(timer);
+  }, [masterToken]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -82,7 +112,8 @@ const MasterAdminDashboard = () => {
   if (!signedIn) return <Navigate to="/ma-signin" replace />;
 
   const logout = () => {
-    localStorage.removeItem("masterAuthToken");
+    clearMasterSession();
+    setMasterToken(null);
     navigate("/ma-signin");
   };
 
@@ -118,7 +149,7 @@ const MasterAdminDashboard = () => {
     {
       label: "Communication",
       items: [
-        { id: "homeBanner", label: "Home banner & ticker", icon: LuImages },
+        { id: "homeBanner", label: "Branding & banner", icon: LuImages },
         { id: "announcements", label: "Notices", icon: LuMegaphone },
         { id: "sponsors", label: "Sponsors", icon: LuHandshake },
         { id: "bans", label: "Bans", icon: LuBan },

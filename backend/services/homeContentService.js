@@ -5,6 +5,13 @@ const upload = require("../middlewares/uploadMiddleware");
 const { ScoringError } = require("../utils/errors");
 
 const TICKER_KEY = "notice_ticker";
+const BRANDING_KEY = "association_branding";
+const DEFAULT_BRANDING = {
+  name: "Cricket Association",
+  tagline: "Official Portal",
+  logo: null,
+  showPoweredBy: true,
+};
 
 const shapeSlide = (r) => ({
   id: Number(r.id),
@@ -114,10 +121,73 @@ exports.saveTicker = async (body = {}) => {
   return { text, active: Boolean(active) };
 };
 
-/** Public payload for the home page: active slides + ticker (gracefully empty if tables aren't migrated yet). */
+exports.getBranding = async () => {
+  try {
+    const [rows] = await db.query(
+      `SELECT setting_value, updated_at FROM site_settings WHERE setting_key = ? LIMIT 1`,
+      [BRANDING_KEY]
+    );
+    if (!rows.length || !rows[0].setting_value) {
+      return { ...DEFAULT_BRANDING, updatedAt: null };
+    }
+    const parsed = JSON.parse(rows[0].setting_value);
+    return {
+      name: String(parsed?.name || "").trim() || DEFAULT_BRANDING.name,
+      tagline: String(parsed?.tagline ?? DEFAULT_BRANDING.tagline).trim(),
+      logo: parsed?.logo || null,
+      showPoweredBy: parsed?.showPoweredBy !== false,
+      updatedAt: rows[0].updated_at || null,
+    };
+  } catch {
+    return { ...DEFAULT_BRANDING, updatedAt: null };
+  }
+};
+
+exports.saveBranding = async (body = {}, logoPath = null) => {
+  const current = await exports.getBranding();
+  const name =
+    body.name !== undefined
+      ? String(body.name || "").trim().slice(0, 80) || DEFAULT_BRANDING.name
+      : current.name;
+  const tagline =
+    body.tagline !== undefined
+      ? String(body.tagline || "").trim().slice(0, 80)
+      : current.tagline;
+  const showPoweredBy =
+    body.showPoweredBy !== undefined
+      ? body.showPoweredBy === true || body.showPoweredBy === "true" || body.showPoweredBy === "1" || body.showPoweredBy === 1
+      : current.showPoweredBy;
+
+  const removeLogo =
+    body.removeLogo === true || body.removeLogo === "true" || body.removeLogo === "1";
+
+  let nextLogo = current.logo || null;
+  if (logoPath) {
+    nextLogo = logoPath;
+  } else if (removeLogo) {
+    nextLogo = null;
+  }
+
+  const payload = { name, tagline, logo: nextLogo, showPoweredBy };
+  await db.query(
+    `INSERT INTO site_settings (setting_key, setting_value, is_active)
+     VALUES (?, ?, 1)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), is_active = 1`,
+    [BRANDING_KEY, JSON.stringify(payload)]
+  );
+
+  if ((logoPath || removeLogo) && current.logo && current.logo !== nextLogo) {
+    upload.removeStored(current.logo);
+  }
+
+  return payload;
+};
+
+/** Public payload for the home page: active slides + ticker + association branding. */
 exports.getPublicContent = async () => {
   let slides = [];
   let ticker = { text: "", active: false };
+  let branding = { ...DEFAULT_BRANDING };
   try {
     const [rows] = await db.query(
       `SELECT * FROM home_slides WHERE active = 1 ORDER BY sort_order ASC, id DESC LIMIT 10`
@@ -131,5 +201,10 @@ exports.getPublicContent = async () => {
   } catch {
     ticker = { text: "", active: false };
   }
-  return { slides, ticker };
+  try {
+    branding = await exports.getBranding();
+  } catch {
+    branding = { ...DEFAULT_BRANDING };
+  }
+  return { slides, ticker, branding };
 };

@@ -1,4 +1,5 @@
 // The association head (the master-admin login): announcements, bans, ranking points, season plan.
+const upload = require("../middlewares/uploadMiddleware");
 const db = require("../dbconfigure");
 const announcements = require("../services/announcementService");
 const bans = require("../services/banService");
@@ -74,20 +75,22 @@ exports.announceMonthlyCards = handle("Could not announce monthly winners", 200,
 );
 
 /* --------------------------------- sponsors --------------------------------- */
-const logoOf = (req) => (req.file ? `uploads/${req.file.filename}` : null);
+const logoOf = (req) => upload.storedPath(req.file);
 exports.listSponsors = handle("Could not load the sponsors", 200, () => sponsors.listAll());
 exports.createSponsor = handle("Could not add the sponsor", 201, (req) => sponsors.create(req.body, logoOf(req)));
 exports.updateSponsor = handle("Could not update the sponsor", 200, (req) => sponsors.update(intParam(req, "id"), req.body, logoOf(req)));
 exports.removeSponsor = handle("Could not remove the sponsor", 200, (req) => sponsors.remove(intParam(req, "id")));
 
 /* -------------------------- home carousel & ticker -------------------------- */
-const slideImgOf = (req) => (req.file ? `uploads/${req.file.filename}` : null);
+const slideImgOf = (req) => upload.storedPath(req.file);
 exports.listHomeSlides = handle("Could not load home slides", 200, () => homeContent.listSlides());
 exports.createHomeSlide = handle("Could not add slide", 201, (req) => homeContent.createSlide(req.body, slideImgOf(req)));
 exports.updateHomeSlide = handle("Could not update slide", 200, (req) => homeContent.updateSlide(intParam(req, "id"), req.body, slideImgOf(req)));
 exports.deleteHomeSlide = handle("Could not delete slide", 200, (req) => homeContent.deleteSlide(intParam(req, "id")));
 exports.getNoticeTicker = handle("Could not load notice ticker", 200, () => homeContent.getTicker());
 exports.saveNoticeTicker = handle("Could not save notice ticker", 200, (req) => homeContent.saveTicker(req.body || {}));
+exports.getBranding = handle("Could not load association branding", 200, () => homeContent.getBranding());
+exports.saveBranding = handle("Could not save association branding", 200, (req) => homeContent.saveBranding(req.body || {}, logoOf(req)));
 
 /* --------------------------------- backups --------------------------------- */
 exports.listBackups = handle("Could not load backups", 200, () => backupService.listBackups());

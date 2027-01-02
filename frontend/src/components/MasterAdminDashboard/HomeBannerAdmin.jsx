@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { LuMegaphone, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuImagePlus, LuMegaphone, LuPencil, LuPlus, LuShield, LuTrash2 } from "react-icons/lu";
 import { associationApi, fileUrl } from "../../api/sparkApi";
+import { useBranding } from "../../contexts/BrandingContext";
 import { Banner, Pill, Spinner } from "../AdminDashboard/Team/common";
 import ImageCropper from "../ui/ImageCropper";
 import { btn, card, field, label } from "../ui/classes";
@@ -9,6 +10,16 @@ const BLANK_SLIDE = { title: "", description: "", sortOrder: 0, active: true, im
 
 /** Master Admin screen to manage the home page Hero Carousel slides & Running Notice Ticker line. */
 export default function HomeBannerAdmin() {
+  const { refresh: refreshGlobalBrand } = useBranding();
+  const [brandName, setBrandName] = useState("Cricket Association");
+  const [brandTagline, setBrandTagline] = useState("Official Portal");
+  const [brandLogo, setBrandLogo] = useState(null);
+  const [brandLogoFile, setBrandLogoFile] = useState(null);
+  const [brandLogoPreview, setBrandLogoPreview] = useState(null);
+  const [brandRemoveLogo, setBrandRemoveLogo] = useState(false);
+  const [showPoweredBy, setShowPoweredBy] = useState(true);
+  const [brandBusy, setBrandBusy] = useState(false);
+
   const [slides, setSlides] = useState(null);
   const [form, setForm] = useState(BLANK_SLIDE);
   const [editing, setEditing] = useState(null);
@@ -24,11 +35,24 @@ export default function HomeBannerAdmin() {
   const [done, setDone] = useState("");
 
   const load = () =>
-    Promise.all([associationApi.homeSlides(), associationApi.noticeTicker()])
-      .then(([s, t]) => {
+    Promise.all([
+      associationApi.homeSlides(),
+      associationApi.noticeTicker(),
+      associationApi.branding().catch(() => null),
+    ])
+      .then(([s, t, b]) => {
         setSlides(Array.isArray(s) ? s : []);
         setTickerText(t?.text || "");
         setTickerActive(Boolean(t?.active));
+        if (b) {
+          setBrandName(b.name || "Cricket Association");
+          setBrandTagline(b.tagline ?? "Official Portal");
+          setBrandLogo(b.logo || null);
+          setBrandLogoFile(null);
+          setBrandLogoPreview(null);
+          setBrandRemoveLogo(false);
+          setShowPoweredBy(b.showPoweredBy !== false);
+        }
       })
       .catch((e) => setError(e.message));
 
@@ -38,6 +62,50 @@ export default function HomeBannerAdmin() {
 
   useEffect(() => () => crop && URL.revokeObjectURL(crop.url), [crop]);
   useEffect(() => () => previewUrl && URL.revokeObjectURL(previewUrl), [previewUrl]);
+  useEffect(() => () => brandLogoPreview && URL.revokeObjectURL(brandLogoPreview), [brandLogoPreview]);
+
+  const pickBrandLogo = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      setError("Choose a PNG, JPG, WebP or SVG logo.");
+      return;
+    }
+    setError("");
+    setBrandLogoFile(file);
+    setBrandLogoPreview(URL.createObjectURL(file));
+    setBrandRemoveLogo(false);
+  };
+
+  const saveBranding = async (e) => {
+    e.preventDefault();
+    setBrandBusy(true);
+    setError("");
+    setDone("");
+    try {
+      const fd = new FormData();
+      fd.append("name", brandName.trim() || "Cricket Association");
+      fd.append("tagline", brandTagline.trim());
+      fd.append("showPoweredBy", showPoweredBy ? "true" : "false");
+      if (brandLogoFile) fd.append("logo", brandLogoFile);
+      if (brandRemoveLogo) fd.append("removeLogo", "true");
+      const saved = await associationApi.saveBranding(fd);
+      setBrandName(saved.name || "Cricket Association");
+      setBrandTagline(saved.tagline ?? "");
+      setBrandLogo(saved.logo || null);
+      setBrandLogoFile(null);
+      setBrandLogoPreview(null);
+      setBrandRemoveLogo(false);
+      setShowPoweredBy(saved.showPoweredBy !== false);
+      await refreshGlobalBrand();
+      setDone("Association branding saved and updated across the site.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBrandBusy(false);
+    }
+  };
 
   const pickSlideImage = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -122,17 +190,130 @@ export default function HomeBannerAdmin() {
     }
   };
 
+  const shownLogo = brandRemoveLogo ? null : brandLogoPreview || (brandLogo ? fileUrl(brandLogo) : null);
+  const brandInitials = String(brandName || "CA")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Home banner &amp; ticker</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Branding, banner &amp; ticker</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Manage the running notice line and carousel slides (supports Marathi and English).
+          Set your association logo and name for the navbar, plus the running notice line and home carousel slides.
         </p>
       </div>
 
       {error && <Banner tone="error" onClose={() => setError("")}>{error}</Banner>}
       {done && <Banner tone="success" onClose={() => setDone("")}>{done}</Banner>}
+
+      {/* Association Branding Editor (Navbar logo + name + Powered by Snicko toggle) */}
+      <form onSubmit={saveBranding} className={`${card} space-y-5 p-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <LuShield className="h-5 w-5 text-[#0b1f3a]" aria-hidden="true" />
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Association branding</h2>
+              <p className="text-xs text-slate-500">Shown in the top navbar, footer, sign-in pages, and dashboard header.</p>
+            </div>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              checked={showPoweredBy}
+              onChange={(e) => setShowPoweredBy(e.target.checked)}
+              className="h-4 w-4 accent-[#0b1f3a]"
+            />
+            Show &ldquo;Powered by SNICKO&rdquo; in footer
+          </label>
+        </div>
+
+        {/* Live Navbar Preview */}
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-[#071529] px-4 py-3 text-white">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Live navbar preview</p>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {shownLogo ? (
+                <img src={shownLogo} alt="" className="h-9 w-9 shrink-0 rounded-lg object-contain" />
+              ) : (
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#d4af57]/60 bg-[#13325b] font-display text-sm font-extrabold text-[#f0d17a]">
+                  {brandInitials || "CA"}
+                </span>
+              )}
+              <div className="min-w-0 leading-none">
+                <p className="truncate font-display text-lg font-extrabold uppercase tracking-[0.08em]">
+                  {brandName || "Cricket Association"}
+                </p>
+                {brandTagline && (
+                  <p className="mt-0.5 truncate text-[8.5px] font-semibold uppercase tracking-[0.2em] text-[#d4af57]">
+                    {brandTagline}
+                  </p>
+                )}
+              </div>
+            </div>
+            {showPoweredBy && (
+              <span className="hidden items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-400 sm:inline-flex">
+                Footer: Powered by <img src="/snicko-logo.png" alt="SNICKO" className="h-3 w-auto" />
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto]">
+          <div>
+            <label className={label}>Association name</label>
+            <input
+              type="text"
+              className={field}
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
+              placeholder="e.g. Jawali Taluka Cricket Association"
+              maxLength={80}
+              required
+            />
+          </div>
+          <div>
+            <label className={label}>Short tagline <span className="font-normal text-slate-400">(optional)</span></label>
+            <input
+              type="text"
+              className={field}
+              value={brandTagline}
+              onChange={(e) => setBrandTagline(e.target.value)}
+              placeholder="e.g. Official Portal"
+              maxLength={80}
+            />
+          </div>
+          <div className="flex flex-col justify-end gap-2 sm:flex-row sm:items-end">
+            <label className={`${btn.secondary} cursor-pointer justify-center`}>
+              <LuImagePlus className="h-4 w-4" aria-hidden="true" />
+              {shownLogo ? "Change logo" : "Upload logo"}
+              <input type="file" accept="image/*" className="hidden" onChange={pickBrandLogo} />
+            </label>
+            {shownLogo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBrandLogoFile(null);
+                  setBrandLogoPreview(null);
+                  setBrandRemoveLogo(true);
+                }}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button type="submit" disabled={brandBusy} className={btn.primary}>
+            {brandBusy ? "Saving…" : "Save branding"}
+          </button>
+        </div>
+      </form>
 
       {/* Running Notice Line Editor */}
       <form onSubmit={saveTicker} className={`${card} space-y-4 p-5`}>

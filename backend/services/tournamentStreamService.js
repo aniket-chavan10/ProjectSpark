@@ -44,11 +44,119 @@ const cleanDate = (raw) => {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso : null;
 };
 
+let startColReady = false;
+async function ensureStartColumn() {
+  if (startColReady) return;
+  try {
+    const [cols] = await db.query(
+      `SHOW COLUMNS FROM tournament_streams LIKE 'stream_started_at'`
+    );
+    if (!cols.length) {
+      await db.query(
+        `ALTER TABLE tournament_streams ADD COLUMN stream_started_at DATETIME NULL AFTER youtube_url`
+      );
+    }
+    startColReady = true;
+  } catch (err) {
+    if (isMissingTable(err)) return;
+    // Ignore duplicate column race conditions
+    if (err && (err.code === "ER_DUP_FIELDNAME" || err.errno === 1060)) {
+      startColReady = true;
+    }
+  }
+}
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+/** Format a Date or DATETIME string to local "HH:MM" for <input type="time">. */
+function toTimeInput(value) {
+  if (!value) return "";
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${pad2(value.getHours())}:${pad2(value.getMinutes())}`;
+  }
+  const m = /\b(\d{1,2}):(\d{2})/.exec(String(value));
+  if (!m) return "";
+  return `${pad2(Number(m[1]))}:${m[2]}`;
+}
+
+/** Combine YYYY-MM-DD + HH:MM (or a full DATETIME string) into MySQL "YYYY-MM-DD HH:MM:00". */
+function cleanStreamStartedAt(rawDateTime, rawTime, fallbackDate) {
+  const full = String(rawDateTime || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(full)) {
+    const normalized = full.replace("T", " ");
+    return normalized.length === 16 ? `${normalized}:00` : normalized.slice(0, 19);
+  }
+  const time = String(rawTime || "").trim();
+  const date = cleanDate(fallbackDate);
+  if (date && /^\d{1,2}:\d{2}(:\d{2})?$/.test(time)) {
+    const parts = time.split(":");
+    return `${date} ${pad2(Number(parts[0]))}:${parts[1]}:${parts[2] || "00"}`;
+  }
+  return null;
+}
+
+/** Extract a YouTube video ID from /watch?v=..., /live/..., or youtu.be/... URLs. */
+function extractYouTubeVideoId(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "youtu.be") {
+      return parsed.pathname.split("/").filter(Boolean)[0] || null;
+    }
+    if (parsed.searchParams.get("v")) {
+      return parsed.searchParams.get("v");
+    }
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    if (parts[0] === "live" && parts[1]) return parts[1];
+    if (parts[0] === "embed" && parts[1]) return parts[1];
+    if (parts[0] === "shorts" && parts[1]) return parts[1];
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Append or replace YouTube ?t=<seconds>s.
+ * Normalizes /live/VIDEO_ID and youtu.be/VIDEO_ID to /watch?v=VIDEO_ID&t=Xs
+ * because YouTube honors &t= far more reliably on /watch?v= URLs.
+ */
+function appendYouTubeTimestamp(url, offsetSeconds) {
+  if (!url) return null;
+  const secs = Math.max(0, Math.floor(Number(offsetSeconds) || 0));
+  if (secs <= 0) return url;
+  const vid = extractYouTubeVideoId(url);
+  if (vid) {
+    return `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}&t=${secs}s`;
+  }
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("t", `${secs}s`);
+    return parsed.toString();
+  } catch {
+    const sep = String(url).includes("?") ? "&" : "?";
+    return `${url}${sep}t=${secs}s`;
+  }
+}
+
+/** Format a Date or DATETIME string to local "YYYY-MM-DD HH:MM:SS". */
+function toDateTimeString(value) {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())} ${pad2(value.getHours())}:${pad2(value.getMinutes())}:${pad2(value.getSeconds())}`;
+  }
+  const s = String(value).trim().replace("T", " ");
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?/.test(s)) return s.slice(0, 19);
+  return null;
+}
+
 const shape = (r) => ({
   dayNumber: Number(r.day_number),
   streamDate: r.stream_date ? dateOnly(r.stream_date) : null,
   label: r.label || null,
   youtubeUrl: r.youtube_url,
+  streamStartTime: r.stream_started_at ? toTimeInput(r.stream_started_at) : "",
+  streamStartedAt: r.stream_started_at ? toDateTimeString(r.stream_started_at) : null,
 });
 
 /** Fetch stream links grouped by tournament_id for multiple tournaments. */
@@ -56,8 +164,9 @@ exports.listByTournamentIds = async (tournamentIds) => {
   const ids = [...new Set((tournamentIds || []).map(Number).filter((n) => n > 0))];
   if (!ids.length) return {};
   try {
+    await ensureStartColumn();
     const [rows] = await db.query(
-      `SELECT tournament_id, day_number, stream_date, label, youtube_url
+      `SELECT tournament_id, day_number, stream_date, label, youtube_url, stream_started_at
        FROM tournament_streams
        WHERE tournament_id IN (?)
        ORDER BY tournament_id, day_number ASC`,
@@ -103,18 +212,20 @@ exports.saveForTournament = async (tournamentId, streams = []) => {
     if (!youtubeUrl) continue; // blank URL clears this day
     const streamDate = cleanDate(item.streamDate);
     const label = String(item.label || "").trim().slice(0, 60) || null;
-    cleaned.push({ dayNumber, streamDate, label, youtubeUrl });
+    const streamStartedAt = cleanStreamStartedAt(item.streamStartedAt, item.streamStartTime, streamDate);
+    cleaned.push({ dayNumber, streamDate, label, youtubeUrl, streamStartedAt });
   }
 
+  await ensureStartColumn();
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
     await conn.query(`DELETE FROM tournament_streams WHERE tournament_id = ?`, [id]);
     for (const s of cleaned) {
       await conn.query(
-        `INSERT INTO tournament_streams (tournament_id, day_number, stream_date, label, youtube_url)
-         VALUES (?, ?, ?, ?, ?)`,
-        [id, s.dayNumber, s.streamDate, s.label, s.youtubeUrl]
+        `INSERT INTO tournament_streams (tournament_id, day_number, stream_date, label, youtube_url, stream_started_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, s.dayNumber, s.streamDate, s.label, s.youtubeUrl, s.streamStartedAt]
       );
     }
     await conn.commit();
@@ -164,5 +275,75 @@ exports.assertStreamForDay = async (conn, tournamentId, matchDate) => {
   }
 };
 
+/**
+ * For each matchId whose first ball has been bowled, compute its timestamped YouTube "Watch match" URL
+ * by comparing balls.ball_timestamp (first ball) against the matching day's tournament_streams.stream_started_at.
+ * Returns { [matchId]: { watchUrl, watchOffsetSeconds } }.
+ */
+exports.buildMatchWatchMap = async (matchIds) => {
+  const ids = [...new Set((matchIds || []).map(Number).filter((n) => n > 0))];
+  if (!ids.length) return {};
+  try {
+    await ensureStartColumn();
+    const [matchRows] = await db.query(
+      `SELECT m.match_id, m.tournament_id, m.date AS match_date,
+              tm.match_date AS scheduled_date,
+              MIN(b.ball_timestamp) AS first_ball_at
+       FROM matches m
+       LEFT JOIN tournament_matches tm ON tm.match_id = m.match_id
+       JOIN innings i ON i.match_id = m.match_id
+       JOIN balls b ON b.inning_id = i.inning_id AND b.is_active = 1
+       WHERE m.match_id IN (?)
+       GROUP BY m.match_id, m.tournament_id, m.date, tm.match_date`,
+      [ids]
+    );
+    if (!matchRows.length) return {};
+
+    const tIds = [...new Set(matchRows.map((r) => Number(r.tournament_id)).filter((n) => n > 0))];
+    if (!tIds.length) return {};
+    const streamsByT = await exports.listByTournamentIds(tIds);
+
+    const out = {};
+    for (const r of matchRows) {
+      const tid = Number(r.tournament_id);
+      const streams = streamsByT[tid] || [];
+      if (!streams.length || !r.first_ball_at) continue;
+
+      const ballDate = dateOnly(r.first_ball_at);
+      const matchDate = dateOnly(r.match_date);
+      const schedDate = dateOnly(r.scheduled_date);
+      const dayStream =
+        streams.find(
+          (s) =>
+            s.streamDate &&
+            (s.streamDate === ballDate || s.streamDate === matchDate || (schedDate && s.streamDate === schedDate))
+        ) ||
+        streams.find((s) => !s.streamDate && s.youtubeUrl) ||
+        (streams.length === 1 ? streams[0] : null);
+      if (!dayStream || !dayStream.youtubeUrl) continue;
+
+      let offsetSeconds = null;
+      if (dayStream.streamStartedAt) {
+        const startMs = new Date(dayStream.streamStartedAt.replace(" ", "T")).getTime();
+        const ballMs = new Date(r.first_ball_at).getTime();
+        if (!Number.isNaN(startMs) && !Number.isNaN(ballMs)) {
+          offsetSeconds = Math.max(0, Math.floor((ballMs - startMs) / 1000));
+        }
+      }
+
+      out[Number(r.match_id)] = {
+        watchUrl: offsetSeconds != null ? appendYouTubeTimestamp(dayStream.youtubeUrl, offsetSeconds) : dayStream.youtubeUrl,
+        watchOffsetSeconds: offsetSeconds,
+      };
+    }
+    return out;
+  } catch (err) {
+    if (isMissingTable(err)) return {};
+    console.error("buildMatchWatchMap failed:", err.message || err);
+    return {};
+  }
+};
+
+exports.appendYouTubeTimestamp = appendYouTubeTimestamp;
 exports.cleanYouTubeUrl = cleanYouTubeUrl;
 exports.todayIso = todayIso;

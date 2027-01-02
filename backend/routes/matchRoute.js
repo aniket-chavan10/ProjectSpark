@@ -5,7 +5,7 @@ const verifyAdminToken = require('../middlewares/authMiddleware');
 
 const { setToss, getTieBreak, resolveTieBreak, startSuperOver, superOverBall, undoSuperOverBall, setSuperOverPlayers, nextSuperOver, confirmSuperOver, resetSuperOver } = require('../controllers/matchController'); 
 
-router.post("/:matchId/set/toss",  setToss); 
+router.post("/:matchId/set/toss", verifyAdminToken, setToss); 
 
 // settle a match that ended level
 router.get("/:matchId/tiebreak", verifyAdminToken, getTieBreak);

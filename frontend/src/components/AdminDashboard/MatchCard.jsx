@@ -2,7 +2,7 @@ import React from "react";
 
 const MatchCard = ({ match, onStart }) => {
   const handleStart = () => {
-    const url = `http://localhost:5174/matches/details/${match.id}`;
+    const url = `${window.location.origin}/matches/details/${match.id}`;
     window.open(url, "_blank");
     onStart(match.match_no);
   };

@@ -27,6 +27,7 @@ import NoticesPage from "./pages/public/NoticesPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import ErrorBoundary from "./components/ui/ErrorBoundary";
 import { AuthProvider } from "./contexts/AuthContext";
+import { BrandingProvider } from "./contexts/BrandingContext";
 import { TournamentProvider } from "./contexts/TournamentContext";
 
 function ScrollToTop() {
@@ -63,6 +64,7 @@ function App() {
       <Router>
         <ScrollToTop />
         <AuthProvider>
+          <BrandingProvider>
           <ErrorBoundary>
             <Routes>
           {/* Public routes */}
@@ -121,6 +123,7 @@ function App() {
           <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </ErrorBoundary>
+          </BrandingProvider>
         </AuthProvider>
       </Router>
     </ErrorBoundary>

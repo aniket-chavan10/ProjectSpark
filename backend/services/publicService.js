@@ -63,7 +63,7 @@ async function inningsLines(matchIds) {
   return out;
 }
 
-const matchCard = (r, innings = [], playerOfMatch = null) => {
+const matchCard = (r, innings = [], playerOfMatch = null, watch = null) => {
   const names = { [r.team1_id]: r.team1_name, [r.team2_id]: r.team2_name };
   const isCompleted = r.status === "completed";
   return {
@@ -85,6 +85,8 @@ const matchCard = (r, innings = [], playerOfMatch = null) => {
     winnerTeamId: r.winner_team_id ? Number(r.winner_team_id) : null,
     result: isCompleted ? resultText(r, names) : null,
     playerOfMatch: isCompleted ? playerOfMatch : null,
+    watchUrl: watch?.watchUrl || null,
+    watchOffsetSeconds: watch?.watchOffsetSeconds ?? null,
     innings: innings.map((i) => ({ ...i, teamName: names[i.teamId] || null })),
   };
 };
@@ -106,8 +108,12 @@ exports.liveMatches = async ({ q, tournamentId, teamId, limit = 12 } = {}) => {
     params.push(Number(teamId), Number(teamId));
   }
   const [rows] = await db.query(`${MATCH_SQL} WHERE ${where.join(" AND ")} ORDER BY m.date DESC, m.match_id DESC LIMIT ?`, [...params, page(limit, 12, 50)]);
-  const lines = await inningsLines(rows.map((r) => r.match_id));
-  return rows.map((r) => matchCard(r, lines[r.match_id]));
+  const mIds = rows.map((r) => r.match_id);
+  const [lines, watchMap] = await Promise.all([
+    inningsLines(mIds),
+    tournamentStreamService.buildMatchWatchMap(mIds),
+  ]);
+  return rows.map((r) => matchCard(r, lines[r.match_id], null, watchMap[r.match_id] || null));
 };
 
 /** Finished matches, newest first. Filters: text (team or tournament name), tournament, team. */
@@ -130,7 +136,11 @@ exports.matches = async ({ q, tournamentId, teamId, page: pg, pageSize } = {}) =
   const offset = (page(pg, 1, 10000) - 1) * size;
   const [[count]] = await db.query(`SELECT COUNT(*) AS n FROM matches m LEFT JOIN teams t1 ON t1.id = m.team1_id LEFT JOIN teams t2 ON t2.id = m.team2_id LEFT JOIN tournaments tr ON tr.id = m.tournament_id WHERE ${where.join(" AND ")}`, params);
   const [rows] = await db.query(`${MATCH_SQL} WHERE ${where.join(" AND ")} ORDER BY m.date DESC, m.match_id DESC LIMIT ? OFFSET ?`, [...params, size, offset]);
-  const lines = await inningsLines(rows.map((r) => r.match_id));
+  const mIds = rows.map((r) => r.match_id);
+  const [lines, watchMap] = await Promise.all([
+    inningsLines(mIds),
+    tournamentStreamService.buildMatchWatchMap(mIds),
+  ]);
   const potmIds = [...new Set(rows.map((r) => Number(r.player_of_match_id)).filter(Boolean))];
   const potmMap = {};
   if (potmIds.length) {
@@ -150,7 +160,7 @@ exports.matches = async ({ q, tournamentId, teamId, page: pg, pageSize } = {}) =
     total: Number(count.n),
     page: page(pg, 1, 10000),
     pageSize: size,
-    items: rows.map((r) => matchCard(r, lines[r.match_id], potmMap[Number(r.player_of_match_id)] || null)),
+    items: rows.map((r) => matchCard(r, lines[r.match_id], potmMap[Number(r.player_of_match_id)] || null, watchMap[r.match_id] || null)),
   };
 };
 
@@ -160,7 +170,10 @@ exports.matchDetail = async (matchId) => {
   const r = rows[0];
   if (!r) throw new ScoringError("Match not found", 404);
   if (r.status !== "completed" && r.status !== "live") throw new ScoringError("This match has not started yet", 404);
-  const lines = await inningsLines([r.match_id]);
+  const [lines, watchMap] = await Promise.all([
+    inningsLines([r.match_id]),
+    tournamentStreamService.buildMatchWatchMap([r.match_id]),
+  ]);
   const card = await scorecardService.getScorecard(db, matchId);
   let live = null;
   if (r.status === "live") {
@@ -178,7 +191,7 @@ exports.matchDetail = async (matchId) => {
   const tossWinner = r.toss_winner_id ? (Number(r.toss_winner_id) === Number(r.team1_id) ? r.team1_name : r.team2_name) : null;
   const potmPrize = r.tournament_id ? await tournamentPrizeService.getPotmPrize(r.tournament_id).catch(() => null) : null;
   return {
-    ...matchCard(r, lines[r.match_id]),
+    ...matchCard(r, lines[r.match_id], null, watchMap[r.match_id] || null),
     toss: tossWinner ? `${tossWinner} won the toss and chose to ${r.toss_decision}` : null,
     playerOfMatch,
     potmPrize,
@@ -342,27 +355,35 @@ exports.tournamentDetail = async (id) => {
      WHERE tm.tournament_id = ? ORDER BY tm.match_no`,
     [id]
   );
-  const fixtureCard = (f) => ({
-    fixtureId: f.id,
-    matchId: f.status === "completed" || f.status === "live" ? f.match_id : null, // live and finished matches open a scorecard
-    matchNo: f.match_no,
-    stage: f.stage,
-    stageLabel: stageLabel(f.stage, f.group_name, f.round_number),
-    group: f.group_name,
-    round: f.round_number,
-    overs: f.overs != null ? Number(f.overs) : null,
-    date: f.match_date,
-    time: f.match_time,
-    status: f.status,
-    winnerTeamId: f.winner_team_id ? Number(f.winner_team_id) : null,
-    dep1Id: f.dependent_match1_id ? Number(f.dependent_match1_id) : null,
-    dep2Id: f.dependent_match2_id ? Number(f.dependent_match2_id) : null,
-    dep1Type: f.dependent_match1_type || "winner",
-    dep2Type: f.dependent_match2_type || "winner",
-    team1: f.team1_id ? { id: Number(f.team1_id), name: f.team1_name, logo: f.team1_logo || null } : null,
-    team2: f.team2_id ? { id: Number(f.team2_id), name: f.team2_name, logo: f.team2_logo || null } : null,
-    result: f.status === "completed" ? resultText({ status: "completed", winner_team_id: f.winner_team_id, victory_margin_type: f.victory_margin_type, victory_margin: f.victory_margin, decided_by: f.decided_by }, { [f.team1_id]: f.team1_name, [f.team2_id]: f.team2_name }) : null,
-  });
+  const fixtureMatchIds = fixtures.map((f) => Number(f.match_id)).filter(Boolean);
+  const fixtureWatchMap = await tournamentStreamService.buildMatchWatchMap(fixtureMatchIds);
+
+  const fixtureCard = (f) => {
+    const watch = f.match_id ? fixtureWatchMap[Number(f.match_id)] : null;
+    return {
+      fixtureId: f.id,
+      matchId: f.status === "completed" || f.status === "live" ? f.match_id : null, // live and finished matches open a scorecard
+      matchNo: f.match_no,
+      stage: f.stage,
+      stageLabel: stageLabel(f.stage, f.group_name, f.round_number),
+      group: f.group_name,
+      round: f.round_number,
+      overs: f.overs != null ? Number(f.overs) : null,
+      date: f.match_date,
+      time: f.match_time,
+      status: f.status,
+      winnerTeamId: f.winner_team_id ? Number(f.winner_team_id) : null,
+      watchUrl: watch?.watchUrl || null,
+      watchOffsetSeconds: watch?.watchOffsetSeconds ?? null,
+      dep1Id: f.dependent_match1_id ? Number(f.dependent_match1_id) : null,
+      dep2Id: f.dependent_match2_id ? Number(f.dependent_match2_id) : null,
+      dep1Type: f.dependent_match1_type || "winner",
+      dep2Type: f.dependent_match2_type || "winner",
+      team1: f.team1_id ? { id: Number(f.team1_id), name: f.team1_name, logo: f.team1_logo || null } : null,
+      team2: f.team2_id ? { id: Number(f.team2_id), name: f.team2_name, logo: f.team2_logo || null } : null,
+      result: f.status === "completed" ? resultText({ status: "completed", winner_team_id: f.winner_team_id, victory_margin_type: f.victory_margin_type, victory_margin: f.victory_margin, decided_by: f.decided_by }, { [f.team1_id]: f.team1_name, [f.team2_id]: f.team2_name }) : null,
+    };
+  };
 
   const [teamPoints] = await db.query(
     `SELECT tp.team_id, t.team_name, t.logo, SUM(tp.points) AS points

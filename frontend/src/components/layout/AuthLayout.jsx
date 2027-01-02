@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { LuArrowLeft, LuChartNoAxesColumn, LuRadio, LuShieldCheck, LuTrophy, LuUsers } from "react-icons/lu";
-import { SparkMark } from "./AppShell";
+import { AssociationLogo, useBranding } from "../../contexts/BrandingContext";
 import { publicApi } from "../../api/sparkApi";
 import { cx } from "../ui/kit";
 
@@ -95,6 +95,7 @@ function Numbers() {
 
 /** Professional ICC/BCCI-inspired split layout for sign-in and registration screens. */
 export default function AuthLayout({ title, subtitle, children, footer, eyebrow }) {
+  const brand = useBranding();
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-br from-[#061326] via-[#0b1f3a] to-[#112d52] text-white">
       {/* Subtle static architectural grid */}
@@ -115,10 +116,12 @@ export default function AuthLayout({ title, subtitle, children, footer, eyebrow 
       <div className="relative mx-auto grid min-h-screen w-full max-w-[1440px] items-start gap-8 px-4 py-6 sm:items-center sm:px-8 sm:py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-16 xl:px-14">
         <section className="hidden lg:block">
           <Link to="/" className="inline-flex items-center gap-3 text-white">
-            <SparkMark size={40} />
+            <AssociationLogo size={42} />
             <div className="flex flex-col leading-none">
-              <span className="font-display text-3xl font-extrabold uppercase tracking-[0.12em]">Spark</span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#d4af57]">Cricket Association</span>
+              <span className="font-display text-3xl font-extrabold uppercase tracking-[0.1em]">{brand.name}</span>
+              {brand.tagline && (
+                <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#d4af57]">{brand.tagline}</span>
+              )}
             </div>
           </Link>
 
@@ -156,11 +159,13 @@ export default function AuthLayout({ title, subtitle, children, footer, eyebrow 
             <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 transition hover:text-white sm:text-sm">
               <LuArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to portal
             </Link>
-            <Link to="/" className="flex items-center gap-2 lg:hidden">
-              <SparkMark size={26} />
+            <Link to="/" className="flex items-center gap-2 lg:hidden" aria-label={`${brand.name} home`}>
+              <AssociationLogo size={26} />
               <div className="flex flex-col leading-none">
-                <span className="font-display text-base font-extrabold uppercase tracking-[0.1em] text-white">Spark</span>
-                <span className="text-[8px] font-semibold uppercase tracking-[0.2em] text-[#d4af57]">Association</span>
+                <span className="max-w-[140px] truncate font-display text-sm font-extrabold uppercase tracking-[0.08em] text-white">{brand.name}</span>
+                {brand.tagline && (
+                  <span className="max-w-[140px] truncate text-[7.5px] font-semibold uppercase tracking-[0.18em] text-[#d4af57]">{brand.tagline}</span>
+                )}
               </div>
             </Link>
           </div>
@@ -173,6 +178,12 @@ export default function AuthLayout({ title, subtitle, children, footer, eyebrow 
             <div className="mt-5">{children}</div>
             {footer && <div className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-500 sm:text-sm">{footer}</div>}
           </div>
+          {brand.showPoweredBy && (
+            <div className="mt-5 flex items-center justify-center gap-2 text-[10.5px] font-medium uppercase tracking-[0.16em] text-slate-400">
+              <span>Powered by</span>
+              <img src="/snicko-logo.png" alt="SNICKO" className="h-3 w-auto object-contain opacity-90" />
+            </div>
+          )}
         </main>
       </div>
     </div>

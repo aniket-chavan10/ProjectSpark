@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { LuArrowRight, LuMapPin } from "react-icons/lu";
 import { watchLiveMatches } from "../../api/matchSocket";
+import { shortTeamName } from "../Scoring/scoreUtils";
+import { YouTubeIcon } from "./TournamentCard";
 import { TeamLogo, TeamName } from "./ui";
 
 const oversToBalls = (oversStr) => {
@@ -232,17 +234,38 @@ export function LiveHeroCard({ m }) {
         <span className="col-start-2 row-start-1 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[10px] font-extrabold text-ink-200 ring-1 ring-inset ring-white/15">VS</span>
       </div>
       <p className="mt-4 text-center text-xs font-bold text-amber-300">{liveSummaryText(m)}</p>
-      <p className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs font-semibold text-ink-200">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs font-semibold text-ink-200">
         <span className="min-w-0 truncate">
           {m.tournament}
           {m.stageLabel ? ` · ${m.stageLabel}` : ""}
         </span>
-        {m.venue && (
+        {m.watchUrl ? (
+          <span
+            role="link"
+            tabIndex={0}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              window.open(m.watchUrl, "_blank", "noopener,noreferrer");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                window.open(m.watchUrl, "_blank", "noopener,noreferrer");
+              }
+            }}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-red-400/50 bg-red-600/90 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-red-600"
+          >
+            <YouTubeIcon className="h-2.5 w-3.5 shrink-0" inverted />
+            Watch match
+          </span>
+        ) : m.venue ? (
           <span className="inline-flex items-center gap-1">
             <LuMapPin className="h-3.5 w-3.5" aria-hidden="true" /> {m.venue}
           </span>
-        )}
-      </p>
+        ) : null}
+      </div>
     </Link>
   );
 }

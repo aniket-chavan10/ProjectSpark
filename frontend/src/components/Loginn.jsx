@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import loginImage from '../../../backend/uploads/loginpage1.jpg'; // One Image for both
+import loginImage from '../assets/loginpage1.jpg'; // One Image for both
 
 const Loginn = () => {
   const [selectedRole, setSelectedRole] = useState('');

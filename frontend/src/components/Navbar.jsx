@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   LuAward,
   LuCalendarDays,
   LuClipboardList,
   LuHouse,
+  LuLayoutDashboard,
   LuLock,
+  LuLogOut,
   LuMegaphone,
   LuMenu,
   LuShield,
@@ -15,7 +17,9 @@ import {
   LuX,
 } from "react-icons/lu";
 import { publicApi } from "../api/sparkApi";
-import { SparkMark } from "./layout/AppShell";
+import { useAuth } from "../contexts/AuthContext";
+import { AssociationLogo, useBranding } from "../contexts/BrandingContext";
+import { clearMasterSession, getActiveMasterToken } from "../utils/session";
 
 // the public site
 const LINKS = [
@@ -80,6 +84,35 @@ const LOCKED_TITLE = "Awards unlock when the association reveals winners at the 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
   const [awardsUnlocked, setAwardsUnlocked] = useState(() => awardsCache.value === true);
+  const [hasMaster, setHasMaster] = useState(() => Boolean(getActiveMasterToken()));
+  const { auth, logout } = useAuth();
+  const navigate = useNavigate();
+  const brand = useBranding();
+
+  useEffect(() => {
+    const sync = () => setHasMaster(Boolean(getActiveMasterToken()));
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  const isTeamLoggedIn = Boolean(auth?.token);
+  const activeSession = hasMaster
+    ? { label: "Association", to: "/master-admin", type: "master" }
+    : isTeamLoggedIn
+      ? { label: "Dashboard", to: "/admin-dashboard", type: "team" }
+      : null;
+
+  const handleLogout = () => {
+    setOpen(false);
+    if (activeSession?.type === "master") {
+      clearMasterSession();
+      setHasMaster(false);
+      navigate("/ma-signin");
+    } else {
+      logout();
+      navigate("/");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -103,11 +136,17 @@ const Navbar = () => {
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#071529]/95 text-white backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 sm:h-16 sm:px-6 lg:px-10">
-        <Link to="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5 sm:gap-3" aria-label="Spark home">
-          <SparkMark size={30} />
-          <div className="flex flex-col leading-none">
-            <span className="font-display text-xl font-extrabold uppercase tracking-[0.12em] text-white sm:text-[22px]">Spark</span>
-            <span className="hidden text-[9px] font-semibold uppercase tracking-[0.22em] text-[#d4af57] sm:block">Cricket Association</span>
+        <Link to="/" onClick={() => setOpen(false)} className="flex min-w-0 shrink-0 items-center gap-2.5 sm:gap-3" aria-label={`${brand.name} home`}>
+          <AssociationLogo size={32} />
+          <div className="flex min-w-0 flex-col leading-none">
+            <span className="max-w-[160px] truncate font-display text-lg font-extrabold uppercase tracking-[0.08em] text-white sm:max-w-[220px] sm:text-xl">
+              {brand.name}
+            </span>
+            {brand.tagline && (
+              <span className="mt-0.5 hidden max-w-[220px] truncate text-[8.5px] font-semibold uppercase tracking-[0.2em] text-[#d4af57] sm:block">
+                {brand.tagline}
+              </span>
+            )}
           </div>
         </Link>
 
@@ -137,15 +176,38 @@ const Navbar = () => {
 
         {/* Right actions */}
         <div className="ml-auto flex items-center gap-2.5">
-          <Link to="/sign-in" className="hidden rounded-md px-3.5 py-2 text-[13px] font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white md:inline-block">
-            Log in
-          </Link>
-          <Link
-            to="/sign-up"
-            className="hidden rounded-md bg-white px-4 py-2 text-[13px] font-bold text-[#071529] transition hover:bg-slate-100 sm:inline-flex"
-          >
-            Register a team
-          </Link>
+          {activeSession ? (
+            <>
+              <Link
+                to={activeSession.to}
+                className="hidden items-center gap-1.5 rounded-md bg-[#d4af57] px-3.5 py-2 text-[13px] font-bold text-[#071529] transition hover:bg-[#e1bf6c] sm:inline-flex"
+              >
+                <LuLayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                {activeSession.label}
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Log out"
+                className="hidden items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-3 py-2 text-[13px] font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white md:inline-flex"
+              >
+                <LuLogOut className="h-4 w-4" aria-hidden="true" />
+                Log out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link to="/sign-in" className="hidden rounded-md px-3.5 py-2 text-[13px] font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white md:inline-block">
+                Log in
+              </Link>
+              <Link
+                to="/sign-up"
+                className="hidden rounded-md bg-white px-4 py-2 text-[13px] font-bold text-[#071529] transition hover:bg-slate-100 sm:inline-flex"
+              >
+                Register a team
+              </Link>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -212,20 +274,43 @@ const Navbar = () => {
 
             {/* Clean mobile auth CTAs */}
             <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-white/10 pt-4">
-              <Link
-                to="/sign-in"
-                onClick={() => setOpen(false)}
-                className="flex h-11 items-center justify-center rounded-lg border border-white/20 bg-white/[0.05] text-sm font-bold text-white transition hover:bg-white/10"
-              >
-                Log in
-              </Link>
-              <Link
-                to="/sign-up"
-                onClick={() => setOpen(false)}
-                className="flex h-11 items-center justify-center rounded-lg bg-white text-sm font-bold text-[#071529] transition hover:bg-slate-100"
-              >
-                Register team
-              </Link>
+              {activeSession ? (
+                <>
+                  <Link
+                    to={activeSession.to}
+                    onClick={() => setOpen(false)}
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[#d4af57] text-sm font-bold text-[#071529] transition hover:bg-[#e1bf6c]"
+                  >
+                    <LuLayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                    {activeSession.label}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-rose-400/35 bg-rose-500/15 text-sm font-bold text-rose-200 transition hover:bg-rose-500/25"
+                  >
+                    <LuLogOut className="h-4 w-4" aria-hidden="true" />
+                    Log out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/sign-in"
+                    onClick={() => setOpen(false)}
+                    className="flex h-11 items-center justify-center rounded-lg border border-white/20 bg-white/[0.05] text-sm font-bold text-white transition hover:bg-white/10"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    to="/sign-up"
+                    onClick={() => setOpen(false)}
+                    className="flex h-11 items-center justify-center rounded-lg bg-white text-sm font-bold text-[#071529] transition hover:bg-slate-100"
+                  >
+                    Register team
+                  </Link>
+                </>
+              )}
             </div>
           </nav>
         </>

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearTeamSession } from "../utils/session";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000/api",
@@ -22,9 +23,10 @@ axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      console.error("Unauthorized, redirecting to login...");
-      localStorage.removeItem("authToken"); // Clear the token
-      window.location.href = "/sign-in"; // Redirect to login page
+      clearTeamSession();
+      if (window.location.pathname !== "/sign-in") {
+        window.location.href = "/sign-in";
+      }
     }
     return Promise.reject(error);
   }

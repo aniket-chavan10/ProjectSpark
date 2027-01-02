@@ -48,14 +48,14 @@ const loginAdmin = async (req, res) => {
         must_change_password: mustChangePassword,
       },
       process.env.JWT_SECRET,
-      { expiresIn: "1h" }
+      { expiresIn: "12h" }
     );
 
     res.cookie("token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
-      maxAge: 3600000,
+      maxAge: 12 * 3600000,
     });
 
     res.status(200).json({

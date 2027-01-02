@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 import PlayerProfile from "../PlayerDashboard/PlayerProfile";
-import image1 from "../../../../backend/uploads/patidar.png";
+import image1 from "../../assets/patidar.png";
 
 const PlayerCard = ({ player }) => {
   const [showProfile, setShowProfile] = useState(false);

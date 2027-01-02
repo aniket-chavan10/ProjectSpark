@@ -58,6 +58,8 @@ router.put("/home-slides/:id", slideImage, c.updateHomeSlide);
 router.delete("/home-slides/:id", c.deleteHomeSlide);
 router.get("/notice-ticker", c.getNoticeTicker);
 router.put("/notice-ticker", c.saveNoticeTicker);
+router.get("/branding", c.getBranding);
+router.put("/branding", logo, c.saveBranding);
 
 router.get("/backups", c.listBackups);
 router.post("/backups", c.runBackup);

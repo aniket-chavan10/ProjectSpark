@@ -2,6 +2,7 @@
 // Every call returns the data or throws an Error whose message is the reason the server gave.
 import axios from "axios";
 import axiosInstance from "./axiosConfig";
+import { clearMasterSession } from "../utils/session";
 
 // The association head signs in as the master admin, whose token is kept apart from a team admin's.
 const masterAxios = axios.create({ baseURL: axiosInstance.defaults.baseURL, headers: { "Content-Type": "application/json" } });
@@ -10,6 +11,18 @@ masterAxios.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+masterAxios.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      clearMasterSession();
+      if (window.location.pathname !== "/ma-signin") {
+        window.location.href = "/ma-signin";
+      }
+    }
+    return Promise.reject(err);
+  }
+);
 
 const run = async (promise) => {
   try {
@@ -157,6 +170,8 @@ export const associationApi = {
   deleteHomeSlide: (id) => run(masterAxios.delete(`/association/home-slides/${id}`)),
   noticeTicker: () => masterGet("/association/notice-ticker"),
   saveNoticeTicker: (body) => run(masterAxios.put("/association/notice-ticker", body)),
+  branding: () => masterGet("/association/branding"),
+  saveBranding: (form) => run(masterAxios.put("/association/branding", form, multipart)),
 
   backups: () => masterGet("/association/backups"),
   runBackup: () => run(masterAxios.post("/association/backups")),

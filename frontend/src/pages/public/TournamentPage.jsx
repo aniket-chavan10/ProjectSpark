@@ -16,7 +16,7 @@ import { fileUrl, publicApi, shortDate } from "../../api/sparkApi";
 import { LiveMatchCard, useLiveMatches } from "../../components/Public/LiveMatchCard";
 import { PlayerRankingTable, rowThemeOf } from "../../components/Public/Rankings";
 import { TeamStarBadge } from "../../components/Public/MonthlyStarBadge";
-import { YouTubeStreamButtons } from "../../components/Public/TournamentCard";
+import { WatchMatchButton, YouTubeStreamButtons } from "../../components/Public/TournamentCard";
 import TournamentPrizes from "../../components/Public/TournamentPrizes";
 import ShareProfileButton from "../../components/Public/ShareProfileButton";
 import ImageLightbox from "../../components/ui/ImageLightbox";
@@ -148,6 +148,8 @@ function MatchCard({ f, featured = false }) {
     </div>
   );
 
+  const openLink = f.matchId ? `/matches/${f.matchId}` : null;
+
   const cardInner = (
     <article
       className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border transition ${
@@ -156,7 +158,7 @@ function MatchCard({ f, featured = false }) {
           : isLive
             ? "border-red-300 bg-white shadow-sm ring-1 ring-red-200/70"
             : "border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-      } ${f.matchId ? (dark ? "hover:border-amber-300" : "hover:border-orange-300 hover:shadow-md") : ""}`}
+      } ${openLink ? (dark ? "hover:border-amber-300" : "hover:border-orange-300 hover:shadow-md") : ""}`}
     >
       {/* Top meta row */}
       <div
@@ -177,22 +179,29 @@ function MatchCard({ f, featured = false }) {
         {statusChip}
       </div>
 
-      {/* Teams */}
-      <div className={`flex flex-1 flex-col justify-center space-y-2.5 px-4 ${featured ? "py-5" : "py-3.5"}`}>
-        {teamRow(f.team1, t1Won, isDone && t2Won)}
-        {teamRow(f.team2, t2Won, isDone && t1Won)}
-      </div>
+      {/* Teams (clickable to scorecard when live/completed) */}
+      {openLink ? (
+        <Link to={openLink} className={`flex flex-1 flex-col justify-center space-y-2.5 px-4 ${featured ? "py-5" : "py-3.5"}`}>
+          {teamRow(f.team1, t1Won, isDone && t2Won)}
+          {teamRow(f.team2, t2Won, isDone && t1Won)}
+        </Link>
+      ) : (
+        <div className={`flex flex-1 flex-col justify-center space-y-2.5 px-4 ${featured ? "py-5" : "py-3.5"}`}>
+          {teamRow(f.team1, t1Won, isDone && t2Won)}
+          {teamRow(f.team2, t2Won, isDone && t1Won)}
+        </div>
+      )}
 
-      {/* Footer: Result / Live / Date & Time */}
+      {/* Footer: Result / Live / Date & Time + Watch match + Scorecard */}
       <div
-        className={`flex items-center justify-between gap-2 border-t px-4 py-2.5 text-xs ${
+        className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-xs ${
           dark ? "border-white/10 bg-white/[0.03]" : "border-slate-100 bg-slate-50/40"
         }`}
       >
         {isLive ? (
           <span className="font-bold text-red-600">Match in progress</span>
         ) : isDone ? (
-          <span className={`min-w-0 truncate font-semibold ${dark ? "text-amber-200" : "text-emerald-700"}`}>
+          <span className={`min-w-0 flex-1 truncate font-semibold ${dark ? "text-amber-200" : "text-emerald-700"}`}>
             {(() => {
               const raw = f.result || "Completed";
               let short = raw;
@@ -217,27 +226,27 @@ function MatchCard({ f, featured = false }) {
           </span>
         )}
 
-        {f.matchId && (
-          <span
-            className={`inline-flex shrink-0 items-center gap-1 font-bold transition group-hover:translate-x-0.5 ${
-              dark ? "text-amber-300" : isLive ? "text-red-600" : "text-orange-600"
-            }`}
-          >
-            Scorecard
-            <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {f.watchUrl && (
+            <WatchMatchButton url={f.watchUrl} offsetSeconds={f.watchOffsetSeconds} dark={dark} compact />
+          )}
+          {openLink && (
+            <Link
+              to={openLink}
+              className={`inline-flex shrink-0 items-center gap-1 font-bold transition group-hover:translate-x-0.5 ${
+                dark ? "text-amber-300" : isLive ? "text-red-600" : "text-orange-600"
+              }`}
+            >
+              Scorecard
+              <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          )}
+        </div>
       </div>
     </article>
   );
 
-  return f.matchId ? (
-    <Link to={`/matches/${f.matchId}`} className="block h-full min-w-0 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
-      {cardInner}
-    </Link>
-  ) : (
-    cardInner
-  );
+  return cardInner;
 }
 
 function daysUntilLabel(startIso, status) {

@@ -5,6 +5,7 @@ import { LuChevronDown, LuLogOut, LuMenu, LuX, LuZap } from "react-icons/lu";
 import { cx } from "../ui/kit";
 import { fileUrl } from "../../utils/files";
 import { shortTeamName } from "../Scoring/scoreUtils";
+import { AssociationLogo, useBranding } from "../../contexts/BrandingContext";
 
 export const SparkMark = ({ size = 32 }) => (
   <span style={{ width: size, height: size }} className="relative inline-flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-sm">
@@ -205,6 +206,7 @@ function ProfileMenu({ user, items = [], onLogout }) {
  */
 export default function AppShell({ brand, groups, active, onSelect, user, onLogout, profileMenu = [], title, subtitle, actions, bottomTabs, children, wide }) {
   const [drawer, setDrawer] = useState(false);
+  const siteBrand = useBranding();
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && setDrawer(false);
@@ -220,11 +222,11 @@ export default function AppShell({ brand, groups, active, onSelect, user, onLogo
   const sidebar = (
     <div className="relative flex h-full flex-col overflow-hidden bg-slate-950 text-white">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-slate-900 to-transparent" aria-hidden="true" />
-      <div className="relative flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.08] px-5">
-        <SparkMark size={34} />
+      <div className="relative flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.08] px-4">
+        <AssociationLogo size={34} />
         <div className="min-w-0 leading-none">
-          <p className="truncate text-[17px] font-extrabold tracking-tight text-white">{brand.name}</p>
-          {brand.sub && <p className="mt-1 truncate text-[11px] font-medium text-slate-400">{brand.sub}</p>}
+          <p className="truncate font-display text-[17px] font-extrabold uppercase tracking-[0.06em] text-white">{siteBrand.name}</p>
+          {brand.sub && <p className="mt-1 truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-[#d4af57]">{brand.sub}</p>}
         </div>
         <button type="button" onClick={() => setDrawer(false)} className="ml-auto rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white md:hidden" aria-label="Close menu">
           <LuX className="h-5 w-5" />
@@ -261,6 +263,12 @@ export default function AppShell({ brand, groups, active, onSelect, user, onLogo
             </button>
           )}
         </div>
+        {siteBrand.showPoweredBy && (
+          <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[9.5px] font-medium uppercase tracking-[0.16em] text-slate-500">
+            <span>Powered by</span>
+            <img src="/snicko-logo.png" alt="SNICKO" className="h-[11px] w-auto object-contain opacity-75" />
+          </div>
+        )}
       </div>
     </div>
   );

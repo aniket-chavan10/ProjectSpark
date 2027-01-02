@@ -1,3 +1,4 @@
+const upload = require("../middlewares/uploadMiddleware");
 const dateOnly = require("../utils/dateOnly");
 const playerService = require("../services/playerService");
 const squadService = require("../services/squadService");
@@ -24,7 +25,7 @@ const handle = (fallback, status, fn) => async (req, res) => {
   }
 };
 
-const photoOf = (req) => (req.file ? `uploads/${req.file.filename}` : null);
+const photoOf = (req) => upload.storedPath(req.file);
 const id = (req, key) => parseInt(req.params[key], 10);
 
 /* ------------------------------- players ------------------------------- */

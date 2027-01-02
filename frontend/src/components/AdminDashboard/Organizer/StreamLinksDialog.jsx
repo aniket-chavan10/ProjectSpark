@@ -47,6 +47,13 @@ const formatShort = (iso) => {
   return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
 
+const pad2 = (n) => String(n).padStart(2, "0");
+
+const nowTimeHHMM = () => {
+  const now = new Date();
+  return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+};
+
 /** Build initial rows covering at least 3 days (or the full tournament date span, up to 14). */
 function buildInitialRows(tournament, existing, requiredIso = "") {
   const startIso = toDateInput(tournament?.start_date_str || tournament?.start_date);
@@ -69,6 +76,7 @@ function buildInitialRows(tournament, existing, requiredIso = "") {
       streamDate: saved?.streamDate ? toDateInput(saved.streamDate) : startIso ? addDays(startIso, idx) : "",
       label: saved?.label || "",
       youtubeUrl: saved?.youtubeUrl || "",
+      streamStartTime: saved?.streamStartTime || "",
     };
   });
 
@@ -79,6 +87,7 @@ function buildInitialRows(tournament, existing, requiredIso = "") {
       streamDate: requiredIso,
       label: "",
       youtubeUrl: "",
+      streamStartTime: "",
     });
   }
   return rows;
@@ -124,11 +133,11 @@ export default function StreamLinksDialog({ tournament, locked = false, required
       const last = prev[prev.length - 1];
       const nextNum = (last?.dayNumber || 0) + 1;
       const nextDate = last?.streamDate ? addDays(last.streamDate, 1) : "";
-      return [...prev, { dayNumber: nextNum, streamDate: nextDate, label: "", youtubeUrl: "" }];
+      return [...prev, { dayNumber: nextNum, streamDate: nextDate, label: "", youtubeUrl: "", streamStartTime: "" }];
     });
   };
 
-  const clearRow = (dayNumber) => updateRow(dayNumber, { youtubeUrl: "", label: "" });
+  const clearRow = (dayNumber) => updateRow(dayNumber, { youtubeUrl: "", label: "", streamStartTime: "" });
 
   const save = async (e) => {
     e.preventDefault();
@@ -280,21 +289,51 @@ export default function StreamLinksDialog({ tournament, locked = false, required
                     </div>
                   </div>
 
-                  <div className="mt-2.5">
-                    <label className={label} htmlFor={`yt-label-${r.dayNumber}`}>
-                      Optional label
-                    </label>
-                    <input
-                      id={`yt-label-${r.dayNumber}`}
-                      type="text"
-                      maxLength={60}
-                      disabled={locked}
-                      value={r.label}
-                      onChange={(e) => updateRow(r.dayNumber, { label: e.target.value })}
-                      placeholder="e.g. Group stage, Semi-finals, Final day"
-                      className={field}
-                    />
+                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[1fr_170px]">
+                    <div>
+                      <label className={label} htmlFor={`yt-label-${r.dayNumber}`}>
+                        Optional label
+                      </label>
+                      <input
+                        id={`yt-label-${r.dayNumber}`}
+                        type="text"
+                        maxLength={60}
+                        disabled={locked}
+                        value={r.label}
+                        onChange={(e) => updateRow(r.dayNumber, { label: e.target.value })}
+                        placeholder="e.g. Group stage, Semi-finals, Final day"
+                        className={field}
+                      />
+                    </div>
+                    <div>
+                      <label className={label} htmlFor={`yt-start-${r.dayNumber}`}>
+                        Stream started at
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id={`yt-start-${r.dayNumber}`}
+                          type="time"
+                          disabled={locked}
+                          value={r.streamStartTime || ""}
+                          onChange={(e) => updateRow(r.dayNumber, { streamStartTime: e.target.value })}
+                          className={`${field} min-w-0 flex-1`}
+                        />
+                        {!locked && (
+                          <button
+                            type="button"
+                            onClick={() => updateRow(r.dayNumber, { streamStartTime: nowTimeHHMM() })}
+                            title="Set stream start to current time"
+                            className="inline-flex h-[42px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0b1f3a] transition hover:bg-slate-100"
+                          >
+                            Now
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
+                  <p className="mt-1.5 text-[11px] text-slate-400">
+                    Set the time YouTube went live so each match&apos;s &ldquo;Watch match&rdquo; button jumps straight to its first ball.
+                  </p>
                 </div>
               );
             })}

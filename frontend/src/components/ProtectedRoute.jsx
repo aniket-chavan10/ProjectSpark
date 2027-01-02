@@ -1,21 +1,18 @@
 import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { isTokenValid } from "../utils/session";
 
-const ProtectedRoute = ({ allowedRoles, redirectTo = "/master-admin" }) => {
-  const { auth } = useAuth();
+const ProtectedRoute = ({ allowedRoles, redirectTo = "/sign-in" }) => {
+  const { auth, logout } = useAuth();
 
-  console.log("Auth Context:", auth);
-  console.log("Allowed Roles:", allowedRoles);
-
-  if (!auth?.token) {
-    console.log("No auth token found. Redirecting to:", redirectTo);
-    return <Navigate to={redirectTo} />;
+  if (!auth?.token || !isTokenValid(auth.token)) {
+    if (auth?.token) logout();
+    return <Navigate to={redirectTo} replace />;
   }
 
-  if (!allowedRoles.includes(auth.role)) {
-    console.log(`Role ${auth.role} is not allowed. Redirecting.`);
-    return <Navigate to="/master-admin" />;
+  if (allowedRoles && !allowedRoles.includes(auth.role)) {
+    return <Navigate to={redirectTo} replace />;
   }
 
   return <Outlet />;

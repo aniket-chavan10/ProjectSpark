@@ -10,8 +10,8 @@ const {
 
 
 const verifyMasterAdminToken = require("../middlewares/masterAdminAuth");
-// Route to register a new master admin
-router.post("/register", registerMasterAdmin);
+// Route to register a new master admin (requires an existing master admin)
+router.post("/register", verifyMasterAdminToken, registerMasterAdmin);
 
 // Route to authenticate master admin (login)
 router.post("/login", loginMasterAdmin);

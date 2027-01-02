@@ -74,6 +74,45 @@ const STATUS_META = {
   },
 };
 
+const formatOffset = (secs) => {
+  const n = Math.max(0, Math.floor(Number(secs) || 0));
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  const s = n % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${m}:${String(s).padStart(2, "0")}`;
+};
+
+/** Compact "Watch match" YouTube button opening the day's stream at the match's first ball timestamp. */
+export function WatchMatchButton({ url, offsetSeconds = null, dark = false, compact = false, className = "" }) {
+  if (!url) return null;
+  const title =
+    offsetSeconds != null && offsetSeconds > 0
+      ? `Watch match on YouTube (starts at ${formatOffset(offsetSeconds)})`
+      : "Watch match on YouTube";
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={title}
+      onClick={(e) => e.stopPropagation()}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg border font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+        compact ? "gap-1.5 px-2 py-1 text-[10.5px]" : "gap-1.5 px-3 py-1.5 text-xs"
+      } ${
+        dark
+          ? "border-red-500/40 bg-red-600/90 text-white hover:bg-red-600"
+          : "border-red-200/90 bg-red-50 text-red-700 hover:border-red-300 hover:bg-red-100"
+      } ${className}`}
+    >
+      <YouTubeIcon className={compact ? "h-2.5 w-3.5 shrink-0" : "h-3 w-4 shrink-0"} inverted={dark} />
+      <span>Watch match</span>
+    </a>
+  );
+}
+
 /** Clean day-wise YouTube buttons (Day 1, Day 2, Day 3...). Kept outside <Link> to avoid nested anchors. */
 export function YouTubeStreamButtons({ streams, dark = false, compact = false }) {
   if (!streams || streams.length === 0) return null;
