@@ -3,6 +3,7 @@
 
 import { fileUrl } from "./files";
 import { publicApi } from "../api/sparkApi";
+import { shortTeamName } from "../components/Scoring/scoreUtils";
 
 const STORY_W = 1080;
 const STORY_H = 1920;
@@ -873,34 +874,61 @@ export async function generatePlayerCardStoryBlob({
     loadAssociationBranding(),
   ]);
 
-  // Top association name & headline
+  // Dynamic sporty diagonal speed-slashes behind the card
+  ctx.save();
+  ctx.translate(STORY_W / 2, 860);
+  ctx.rotate((-18 * Math.PI) / 180);
+  const slashColor = isStar ? "rgba(212,175,87,0.12)" : "rgba(59,130,246,0.14)";
+  const slashAccent = isStar ? "rgba(253,224,71,0.18)" : "rgba(212,175,87,0.15)";
+  ctx.fillStyle = slashColor;
+  ctx.fillRect(-900, -520, 1800, 96);
+  ctx.fillRect(-900, -390, 1800, 26);
+  ctx.fillStyle = slashAccent;
+  ctx.fillRect(-900, 340, 1800, 22);
+  ctx.fillStyle = slashColor;
+  ctx.fillRect(-900, 386, 1800, 110);
+  ctx.restore();
+
+  // Prominent association logo + name lockup at top
+  drawAssociationHeaderPill(ctx, STORY_W / 2, 84, assoc, {
+    height: 84,
+    logoSize: 56,
+    fontSize: 33,
+    bg: "rgba(6,19,38,0.78)",
+    border: isStar ? "rgba(243,212,120,0.68)" : "rgba(212,175,87,0.58)",
+    color: "#ffffff",
+    gap: 18,
+    padX: 36,
+    maxWidth: STORY_W - 100,
+  });
+
+  // Eyebrow + Athletic Metallic Title
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(255,255,255,0.72)";
-  ctx.font = `700 21px ${SANS_FONT}`;
-  ctx.fillText(String(assoc.name || "CRICKET ASSOCIATION").toUpperCase(), STORY_W / 2, 84);
   ctx.fillStyle = isStar ? "#f3d478" : "#93c5fd";
-  ctx.font = `800 24px ${SANS_FONT}`;
-  ctx.fillText(isStar ? "★  CONGRATULATIONS  ★" : "OFFICIAL PLAYER SPOTLIGHT", STORY_W / 2, 134);
+  ctx.font = `800 22px ${SANS_FONT}`;
+  ctx.fillText(isStar ? "★  OFFICIAL HONOUR  ★" : "⚡  OFFICIAL PLAYER SPOTLIGHT  ⚡", STORY_W / 2, 158);
   ctx.restore();
 
   drawMetallicTitle(
     ctx,
     isStar ? `STAR OF ${String(starLabel || "THE MONTH").toUpperCase()}` : "PLAYER CARD",
     STORY_W / 2,
-    206,
+    218,
     `900 84px ${DISPLAY_FONT}`,
     isStar
   );
 
-  // Subtle gold/steel divider under headline
-  const topDiv = ctx.createLinearGradient(250, 0, STORY_W - 250, 0);
+  // Sporty tapered accent bar under headline
+  const topDiv = ctx.createLinearGradient(220, 0, STORY_W - 220, 0);
   topDiv.addColorStop(0, "transparent");
-  topDiv.addColorStop(0.5, isStar ? "#d4af57" : "rgba(147,197,253,0.6)");
+  topDiv.addColorStop(0.25, isStar ? "#d4af57" : "#3b82f6");
+  topDiv.addColorStop(0.5, isStar ? "#fef08a" : "#d4af57");
+  topDiv.addColorStop(0.75, isStar ? "#d4af57" : "#3b82f6");
   topDiv.addColorStop(1, "transparent");
   ctx.fillStyle = topDiv;
-  ctx.fillRect(250, 266, STORY_W - 500, 3);
+  ctx.fillRect(220, 270, STORY_W - 440, 4);
 
   // Beveled Trading Card
   const cardW = 796;
@@ -1004,108 +1032,191 @@ export async function generatePlayerCardStoryBlob({
   ctx.fillStyle = botFade;
   ctx.fillRect(ix, iy + photoH - 290, iw, 320);
 
-  // Lower solid deck
+  // Lower solid deck with subtle diagonal sport lines
   ctx.fillStyle = "#050d1a";
   ctx.fillRect(ix, iy + photoH, iw, ih - photoH);
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.03)";
+  ctx.lineWidth = 10;
+  for (let lx = ix - 220; lx < ix + iw + 220; lx += 44) {
+    ctx.beginPath();
+    ctx.moveTo(lx, iy + photoH);
+    ctx.lineTo(lx + 180, iy + ih);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Giant faint jersey watermark behind nameplate
   if (jerseyNumber != null) {
     ctx.save();
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    ctx.font = `900 180px ${DISPLAY_FONT}`;
-    ctx.fillStyle = "rgba(255,255,255,0.06)";
-    ctx.fillText(`#${jerseyNumber}`, ix + iw - 28, iy + photoH - 12);
+    ctx.font = `900 186px ${DISPLAY_FONT}`;
+    ctx.fillStyle = "rgba(255,255,255,0.07)";
+    ctx.fillText(`#${jerseyNumber}`, ix + iw - 24, iy + photoH - 6);
     ctx.restore();
   }
 
-  // Top club header: Team logo + bold condensed Team Name + #jersey
-  const headerY = iy + 38;
+  // Sporty angled accent stripe at top-left of card
+  ctx.save();
+  ctx.fillStyle = isStar ? "#f59e0b" : "#d4af57";
+  ctx.fillRect(ix, iy, 12, 130);
+  ctx.restore();
+
+  // Top club header: Team logo + short Team Name (e.g. "BCC KELGHAR") + sporty jersey badge
+  const headerY = iy + 36;
+  const shortClub = shortTeamName(teamName || "SPARK CLUB") || "SPARK CLUB";
   let textLeftX = ix + 44;
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(ix + 82, headerY + 38, 38, 0, Math.PI * 2);
+    ctx.arc(ix + 82, headerY + 38, 40, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = isStar ? "#f3d478" : "rgba(255,255,255,0.75)";
+    ctx.strokeStyle = isStar ? "#f3d478" : "#d4af57";
     ctx.stroke();
     ctx.clip();
-    const lScale = Math.max(76 / logoImg.width, 76 / logoImg.height);
+    const lScale = Math.max(80 / logoImg.width, 80 / logoImg.height);
     const lw = logoImg.width * lScale;
     const lh = logoImg.height * lScale;
     ctx.drawImage(logoImg, ix + 82 - lw / 2, headerY + 38 - lh / 2, lw, lh);
     ctx.restore();
-    textLeftX = ix + 138;
+    textLeftX = ix + 140;
   }
 
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
-  ctx.font = `800 36px ${DISPLAY_FONT}`;
+  ctx.font = `800 38px ${DISPLAY_FONT}`;
   const maxClubW = jerseyNumber != null ? iw - (textLeftX - ix) - 180 : iw - (textLeftX - ix) - 52;
-  let clubTxt = String(teamName || "SPARK CLUB").toUpperCase();
+  let clubTxt = String(shortClub).toUpperCase();
   while (clubTxt.length > 4 && ctx.measureText(clubTxt).width > maxClubW) {
     clubTxt = `${clubTxt.slice(0, -2)}…`;
   }
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.65)";
+  ctx.shadowBlur = 10;
   ctx.fillText(clubTxt, textLeftX, headerY + 38);
+  ctx.restore();
 
   if (jerseyNumber != null) {
-    ctx.textAlign = "right";
-    ctx.fillStyle = isStar ? "#f3d478" : "#ffffff";
-    ctx.font = `900 72px ${DISPLAY_FONT}`;
-    ctx.fillText(`#${jerseyNumber}`, ix + iw - 56, headerY + 38);
+    ctx.save();
+    const jbW = 112;
+    const jbH = 66;
+    const jbX = ix + iw - jbW - 44;
+    const jbY = headerY + 5;
+    roundRect(ctx, jbX, jbY, jbW, jbH, 14);
+    ctx.fillStyle = isStar ? "rgba(245,158,11,0.22)" : "rgba(6,19,38,0.82)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = isStar ? "#f3d478" : "#d4af57";
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillStyle = isStar ? "#fde68a" : "#ffffff";
+    ctx.font = `900 44px ${DISPLAY_FONT}`;
+    ctx.fillText(`#${jerseyNumber}`, jbX + jbW / 2, jbY + jbH / 2 + 2);
+    ctx.restore();
   }
 
-  // Nameplate + role
-  const nameY = iy + photoH + 22;
+  // Nameplate + athletic role pill
+  const nameY = iy + photoH + 14;
+  ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0,0,0,0.5)";
+  ctx.shadowBlur = 16;
   ctx.fillStyle = "#ffffff";
-  ctx.font = `900 94px ${DISPLAY_FONT}`;
+  ctx.font = `900 92px ${DISPLAY_FONT}`;
   let pName = String(firstLastName(name) || "PLAYER").toUpperCase();
   while (pName.length > 4 && ctx.measureText(pName).width > iw - 64) {
     pName = `${pName.slice(0, -2)}…`;
   }
   ctx.fillText(pName, ix + iw / 2, nameY);
+  ctx.restore();
 
   if (roleLine) {
-    ctx.fillStyle = isStar ? "#f3d478" : "#93c5fd";
-    ctx.font = `800 24px ${SANS_FONT}`;
-    ctx.fillText(String(roleLine).toUpperCase(), ix + iw / 2, nameY + 62);
+    const roleTxt = String(roleLine).toUpperCase();
+    ctx.save();
+    ctx.font = `800 21px ${SANS_FONT}`;
+    const rw = Math.min(iw - 100, ctx.measureText(roleTxt).width + 48);
+    const rh = 40;
+    const rx = ix + iw / 2 - rw / 2;
+    const ry = nameY + 58;
+    roundRect(ctx, rx, ry, rw, rh, 20);
+    ctx.fillStyle = isStar ? "rgba(245,158,11,0.18)" : "rgba(37,99,235,0.22)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isStar ? "rgba(243,212,120,0.6)" : "rgba(147,197,253,0.45)";
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = isStar ? "#fde68a" : "#bfdbfe";
+    ctx.fillText(roleTxt, ix + iw / 2, ry + rh / 2 + 1);
+    ctx.restore();
   }
 
-  // Metallic divider
-  const divY = nameY + 102;
-  const divGrad = ctx.createLinearGradient(ix + 54, divY, ix + iw - 54, divY);
-  divGrad.addColorStop(0, "transparent");
-  divGrad.addColorStop(0.5, isStar ? "#d4af57" : "rgba(147,197,253,0.55)");
-  divGrad.addColorStop(1, "transparent");
-  ctx.fillStyle = divGrad;
-  ctx.fillRect(ix + 54, divY, iw - 108, 3);
-
-  // 4-stat horizontal bar
+  // Sporty 4-tile stat strip (beveled glass cards with top accent bar)
   const visibleStats = stats.slice(0, 4);
   if (visibleStats.length > 0) {
-    const colW = (iw - 70) / visibleStats.length;
-    const statY = divY + 68;
+    const gap = 14;
+    const padX = 26;
+    const tileW = (iw - padX * 2 - gap * (visibleStats.length - 1)) / visibleStats.length;
+    const tileH = 128;
+    const tileY = iy + ih - tileH - 28;
     visibleStats.forEach((s, idx) => {
-      const colX = ix + 35 + colW * idx + colW / 2;
-      if (idx > 0) {
-        ctx.fillStyle = "rgba(255,255,255,0.14)";
-        ctx.fillRect(ix + 35 + colW * idx, statY - 38, 2, 86);
-      }
-      ctx.fillStyle = s.highlight || isStar && idx === 3 ? "#f3d478" : "#ffffff";
-      ctx.font = `900 72px ${DISPLAY_FONT}`;
-      ctx.fillText(String(s.value ?? "—"), colX, statY);
-      ctx.fillStyle = "rgba(148,163,184,0.92)";
-      ctx.font = `800 20px ${SANS_FONT}`;
-      ctx.fillText(String(s.label).toUpperCase(), colX, statY + 46);
+      const tx = ix + padX + idx * (tileW + gap);
+      const isHot = Boolean(s.highlight || (isStar && idx === 3) || idx === 0);
+      ctx.save();
+      roundRect(ctx, tx, tileY, tileW, tileH, 16);
+      const tileBg = ctx.createLinearGradient(tx, tileY, tx, tileY + tileH);
+      tileBg.addColorStop(0, isHot ? "rgba(212,175,87,0.16)" : "rgba(255,255,255,0.08)");
+      tileBg.addColorStop(1, "rgba(15,23,42,0.75)");
+      ctx.fillStyle = tileBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isHot ? "rgba(212,175,87,0.5)" : "rgba(148,163,184,0.22)";
+      ctx.stroke();
+
+      // Top accent strip
+      roundRect(ctx, tx + 18, tileY, tileW - 36, 4, 2);
+      ctx.fillStyle = isHot ? "#d4af57" : "#3b82f6";
+      ctx.fill();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = isHot ? "#fde68a" : "#ffffff";
+      ctx.font = `900 58px ${DISPLAY_FONT}`;
+      ctx.fillText(String(s.value ?? "—"), tx + tileW / 2, tileY + 52);
+      ctx.fillStyle = "rgba(203,213,225,0.88)";
+      ctx.font = `800 17px ${SANS_FONT}`;
+      ctx.fillText(String(s.label).toUpperCase(), tx + tileW / 2, tileY + 98);
+      ctx.restore();
     });
   }
 
   ctx.restore(); // end inner card clip
+
+  // Floating athletic Rank pill above top-left corner of card
+  if (rankLabel) {
+    ctx.save();
+    const rkTxt = `RANKED ${String(rankLabel).toUpperCase()}`;
+    ctx.font = `900 22px ${DISPLAY_FONT}`;
+    const rkw = ctx.measureText(rkTxt).width + 44;
+    const rkh = 44;
+    const rkx = cx + 22;
+    const rky = cy - rkh / 2 + 4;
+    roundRect(ctx, rkx, rky, rkw, rkh, 22);
+    ctx.fillStyle = "#d4af57";
+    ctx.fill();
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 12;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#061326";
+    ctx.fillText(rkTxt, rkx + rkw / 2, rky + rkh / 2 + 1);
+    ctx.restore();
+  }
 
   // Bottom Hype Tagline + Official Association Lockup
   ctx.save();
@@ -1114,9 +1225,9 @@ export async function generatePlayerCardStoryBlob({
   ctx.fillStyle = isStar ? "#fde68a" : "#bfdbfe";
   ctx.font = `800 30px ${DISPLAY_FONT}`;
   ctx.fillText(
-    rankLabel ? `RANKED ${rankLabel}  ·  PROUD TO REPRESENT` : "PROUD TO REPRESENT THE CLUB",
+    rankLabel ? `RANKED ${String(rankLabel).toUpperCase()}  ·  PROUD TO REPRESENT` : "PROUD TO REPRESENT THE CLUB",
     STORY_W / 2,
-    1548
+    1542
   );
 
   // Sleek Snicko footer pill
@@ -1209,7 +1320,7 @@ export async function generateMonthlyCardStoryBlob(card) {
   const hypeLine = CATEGORY_HYPE[card?.category] || "TOP PERFORMER OF THE MONTH";
   const isTeamCard = Boolean(card?.isTeam || card?.category === "best_team");
   const rawName = card?.playerName || card?.teamName || "MONTHLY STAR";
-  const playerName = isTeamCard ? rawName : firstLastName(rawName) || rawName;
+  const playerName = isTeamCard ? shortTeamName(rawName) || rawName : firstLastName(rawName) || rawName;
   const teamName = card?.teamName || "";
   const year = String(card?.seasonYear || new Date().getFullYear());
   const shortYear = year.slice(-2);
@@ -1451,7 +1562,7 @@ export async function generateMonthlyCardStoryBlob(card) {
   if (teamName) {
     ctx.fillStyle = "#fde68a";
     ctx.font = `800 32px ${DISPLAY_FONT}`;
-    let tTxt = String(teamName).toUpperCase();
+    let tTxt = String(shortTeamName(teamName) || teamName).toUpperCase();
     while (tTxt.length > 4 && ctx.measureText(tTxt).width > fw - 120) {
       tTxt = `${tTxt.slice(0, -2)}…`;
     }
