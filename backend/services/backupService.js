@@ -107,14 +107,30 @@ async function dumpDatabaseToFile(filePath) {
           `${createSql};\n\n`
       );
 
+      const [colRows] = await db.query(
+        `SELECT COLUMN_NAME, EXTRA FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`,
+        [dbName, table]
+      );
+      const writableCols = colRows
+        .filter((c) => !/GENERATED/i.test(String(c.EXTRA || "")))
+        .map((c) => c.COLUMN_NAME);
+      if (!writableCols.length) {
+        await writeLine(stream, `\n`);
+        continue;
+      }
+      const cols = writableCols.map((c) => `\`${c.replace(/`/g, "``")}\``).join(", ");
+
       let offset = 0;
       while (true) {
-        const [rows] = await db.query(`SELECT * FROM ${escTable} LIMIT ? OFFSET ?`, [BATCH_SIZE, offset]);
+        const [rows] = await db.query(
+          `SELECT ${cols} FROM ${escTable} LIMIT ? OFFSET ?`,
+          [BATCH_SIZE, offset]
+        );
         if (!rows.length) break;
 
-        const cols = Object.keys(rows[0]).map((c) => `\`${c.replace(/`/g, "``")}\``).join(", ");
         const valuesBlock = rows
-          .map((r) => `(${Object.values(r).map(formatSqlValue).join(", ")})`)
+          .map((r) => `(${writableCols.map((c) => formatSqlValue(r[c])).join(", ")})`)
           .join(",\n");
 
         await writeLine(stream, `INSERT INTO ${escTable} (${cols}) VALUES\n${valuesBlock};\n`);
