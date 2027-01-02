@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { useNavigate } from "react-router-dom";
+import { LuArrowRight, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { fileUrl } from "../../api/sparkApi";
 
 const FALLBACK_SLIDE = {
@@ -11,11 +12,13 @@ const FALLBACK_SLIDE = {
 
 /** Full-width edge-to-edge hero carousel with bright photo framing and text overlaid cleanly at the bottom. */
 export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
+  const navigate = useNavigate();
   const list = slides && slides.length > 0 ? slides : [FALLBACK_SLIDE];
   const count = list.length;
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef(null);
+  const didSwipe = useRef(false);
 
   useEffect(() => {
     if (idx >= count) setIdx(0);
@@ -32,12 +35,14 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
 
   const onTouchStart = (e) => {
     touchStartX.current = e.touches[0].clientX;
+    didSwipe.current = false;
   };
   const onTouchEnd = (e) => {
     if (touchStartX.current === null) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     touchStartX.current = null;
     if (Math.abs(dx) > 45) {
+      didSwipe.current = true;
       if (dx < 0) next();
       else prev();
     }
@@ -50,6 +55,14 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
   };
 
   const slide = list[idx] || list[0];
+  const isRealSlide = slide && slide.id !== undefined && slide.id !== null && slide.id !== "default";
+  const openSlide = () => {
+    if (didSwipe.current) {
+      didSwipe.current = false;
+      return;
+    }
+    if (isRealSlide) navigate(`/news/${slide.id}`);
+  };
 
   return (
     <section
@@ -61,10 +74,17 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
       onMouseLeave={() => setPaused(false)}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
-      className="relative w-full overflow-hidden bg-[#071529] focus:outline-none"
+      className="group/carousel relative w-full overflow-hidden bg-[#071529] focus:outline-none"
     >
       {/* Responsive full-bleed stage: balanced ratio across phone & desktop with minimal cropping */}
-      <div className="relative aspect-[16/10] w-full sm:aspect-[16/9] md:aspect-[2/1] lg:aspect-[21/9] lg:max-h-[580px]">
+      <div
+        onClick={openSlide}
+        role={isRealSlide ? "link" : undefined}
+        aria-label={isRealSlide ? `Read news: ${slide.title || "Story"}` : undefined}
+        className={`relative aspect-[16/10] w-full sm:aspect-[16/9] md:aspect-[2/1] lg:aspect-[21/9] lg:max-h-[580px] ${
+          isRealSlide ? "cursor-pointer" : ""
+        }`}
+      >
         {/* Layered cross-fading slides (no flash on transition) */}
         {list.map((s, i) => {
           const active = i === idx;
@@ -82,7 +102,7 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
                   src={imgUrl}
                   alt={s.title || "Highlight"}
                   loading={i === 0 ? "eager" : "lazy"}
-                  className="h-full w-full object-cover object-[50%_25%]"
+                  className="h-full w-full object-cover object-[50%_25%] transition-transform duration-700 ease-out group-hover/carousel:scale-[1.015]"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#061326] via-[#0b1f3a] to-[#153560] px-6 text-center">
@@ -120,11 +140,20 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
                   {slide.description}
                 </p>
               )}
+              {isRealSlide && (
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#d4af57] [text-shadow:0_1px_4px_rgba(0,0,0,0.5)] sm:mt-2.5 sm:text-xs">
+                  Read news
+                  <LuArrowRight className="h-3.5 w-3.5 transition-transform group-hover/carousel:translate-x-1" aria-hidden="true" />
+                </span>
+              )}
             </div>
 
             {/* Modern minimal progress indicators & subtle hairline arrows */}
             {count > 1 && (
-              <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex shrink-0 items-center justify-between gap-4 sm:justify-end"
+              >
                 {/* Progress bar track indicators */}
                 <div className="flex items-center gap-1.5" role="tablist" aria-label="Slide selector">
                   {list.map((s, i) => {

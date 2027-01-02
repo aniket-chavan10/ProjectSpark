@@ -24,6 +24,7 @@ import AwardsPage from "./pages/public/AwardsPage";
 import AwardShow from "./pages/public/AwardShow";
 import MonthlyCardsPage from "./pages/public/MonthlyCardsPage";
 import NoticesPage from "./pages/public/NoticesPage";
+import NewsPage from "./pages/public/NewsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import ErrorBoundary from "./components/ui/ErrorBoundary";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -87,6 +88,8 @@ function App() {
           <Route path="/awards/show" element={<AwardShow />} />
           <Route path="/monthly-stars" element={<MonthlyCardsPage />} />
           <Route path="/notices" element={<NoticesPage />} />
+          <Route path="/news" element={<NewsPage />} />
+          <Route path="/news/:id" element={<NewsPage />} />
 
           {/* Broadcast score bar for the streaming software: public, no login */}
           <Route path="/overlay/:matchId" element={<OverlayPage />} />

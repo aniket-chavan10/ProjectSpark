@@ -5,6 +5,13 @@ import { Empty, PlayerPhoto, TeamLogo, TeamName } from "./ui";
 import MonthlyStarBadge, { TeamStarBadge } from "./MonthlyStarBadge";
 import { shortTeamName } from "../Scoring/scoreUtils";
 
+/** On narrow phones, drop middle name(s) ("Roshan Suresh Kadam" -> "Roshan Kadam") so names stay readable. */
+function firstLastName(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(" ");
+  return `${parts[0]} ${parts[parts.length - 1]}`;
+}
+
 export const CATEGORIES = [
   { id: "batting", name: "Batters" },
   { id: "bowling", name: "Bowlers" },
@@ -190,7 +197,7 @@ export function RatingTable({ items, compact }) {
                   <PlayerPhoto player={{ name: p.name, photo: p.photo }} size={rt.avatarMobile} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`truncate ${rt.mobileNameCls}`}>{p.name}</p>
+                  <p className={`truncate ${rt.mobileNameCls}`} title={p.name || ""}>{firstLastName(p.name)}</p>
                   <p className={`truncate text-xs ${rt.subCls}`} title={p.teamName || ""}>
                     {[p.teamName ? shortTeamName(p.teamName) : "", !compact && `${p.matches}M`].filter(Boolean).join(" · ")}
                   </p>
@@ -402,7 +409,7 @@ export function PlayerRankingTable({ category, items, compact }) {
                 <PlayerPhoto player={{ name: p.name, photo: p.photo }} size={rt.avatarMobile} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className={`truncate ${rt.mobileNameCls}`}>{p.name}</p>
+                <p className={`truncate ${rt.mobileNameCls}`} title={p.name || ""}>{firstLastName(p.name)}</p>
                 {p.teamName ? (
                   <TeamName name={p.teamName} className={`block truncate text-xs ${rt.subCls}`} compact />
                 ) : null}

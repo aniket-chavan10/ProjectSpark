@@ -10,6 +10,7 @@ import {
   LuLogOut,
   LuMegaphone,
   LuMenu,
+  LuNewspaper,
   LuShield,
   LuSparkles,
   LuTrophy,
@@ -30,6 +31,7 @@ const LINKS = [
   { to: "/players", name: "Players", icon: LuUsers },
   { to: "/rankings", name: "Rankings", icon: LuTrophy },
   { to: "/monthly-stars", name: "Monthly Stars", icon: LuSparkles },
+  { to: "/news", name: "News", icon: LuNewspaper },
   { to: "/notices", name: "Notices", icon: LuMegaphone },
   { to: "/awards", name: "Awards", icon: LuAward, lockable: true },
 ];

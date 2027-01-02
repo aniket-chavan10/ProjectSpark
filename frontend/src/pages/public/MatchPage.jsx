@@ -170,7 +170,7 @@ export default function MatchPage() {
             )}
           </div>
 
-          <section className="mt-3 overflow-hidden rounded-2xl bg-ink-900 p-6 text-white shadow">
+          <section className="mt-3 overflow-hidden rounded-2xl bg-ink-900 p-4 text-white shadow sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">
                 {m.tournamentId ? (
@@ -235,19 +235,21 @@ export default function MatchPage() {
               const metaFull = [m.toss, m.venue && m.venue, m.overs && `${m.overs} overs a side`].filter(Boolean).join(" · ");
               const metaShort = shortenIn(metaFull);
               return (
-                <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-lg font-bold text-amber-300 sm:text-xl">
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 sm:flex-1">
+                    <p className="text-base font-bold leading-snug text-amber-300 sm:text-xl">
                       <span className="sm:hidden">{statusShort}</span>
                       <span className="hidden sm:inline">{statusFull}</span>
                     </p>
-                    <p className="mt-1 text-xs text-slate-300 sm:text-sm">
+                    <p className="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
                       <span className="sm:hidden">{metaShort}</span>
                       <span className="hidden sm:inline">{metaFull}</span>
                     </p>
                   </div>
                   {m.watchUrl && (
-                    <WatchMatchButton url={m.watchUrl} offsetSeconds={m.watchOffsetSeconds} dark />
+                    <div className="shrink-0 self-start sm:self-center">
+                      <WatchMatchButton url={m.watchUrl} offsetSeconds={m.watchOffsetSeconds} dark />
+                    </div>
                   )}
                 </div>
               );
