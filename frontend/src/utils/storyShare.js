@@ -199,7 +199,7 @@ function corsSafeUrl(src) {
   try {
     const u = new URL(s);
     if (typeof window !== "undefined" && u.origin === window.location.origin) return s;
-    if (!u.searchParams.has("cors")) u.searchParams.set("cors", "1");
+    if (!u.searchParams.has("cb")) u.searchParams.set("cb", "1");
     return u.toString();
   } catch {
     return s;
