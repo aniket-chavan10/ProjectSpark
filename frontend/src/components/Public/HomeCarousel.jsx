@@ -121,27 +121,26 @@ export default function HomeCarousel({ slides = [], autoMs = 6000 }) {
           className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[62%] bg-gradient-to-t from-[#050d1a]/80 via-[#050d1a]/35 to-transparent sm:h-[52%]"
         />
 
-        {/* Subtle side-safe bottom content row: Marathi/English title & description + sleek controls */}
+        {/* Subtle side-safe bottom content row: frosted navy card for crisp readability over busy photos */}
         <div className="absolute inset-x-0 bottom-0 z-30">
-          <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-3 px-4 pb-3.5 pt-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:px-6 sm:pb-6 lg:px-10 lg:pb-8">
-            {/* Title & Description directly over the image */}
-            <div key={slide.id ?? idx} className="min-w-0 max-w-3xl animate-fade-in">
-              <span
-                aria-hidden="true"
-                className="mb-1.5 block h-[2.5px] w-7 rounded-full bg-[#d4af57] sm:mb-2.5 sm:h-[3px] sm:w-9"
-              />
+          <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2.5 px-3 pb-3 pt-6 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:px-6 sm:pb-6 lg:px-10 lg:pb-8">
+            {/* Title & Description inside a sleek frosted dark-navy panel */}
+            <div
+              key={slide.id ?? idx}
+              className="min-w-0 max-w-2xl animate-fade-in rounded-xl border border-white/15 border-l-[3px] border-l-[#d4af57] bg-[#061326]/80 px-3.5 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.4)] backdrop-blur-md sm:px-5 sm:py-4"
+            >
               {slide.title && (
-                <h1 className="line-clamp-2 text-[17px] font-extrabold leading-snug tracking-tight text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.45)] sm:text-2xl sm:leading-tight lg:text-[38px] lg:leading-[1.18]">
+                <h1 className="line-clamp-2 text-[15px] font-extrabold leading-snug tracking-tight text-white sm:text-xl sm:leading-tight lg:text-[30px] lg:leading-[1.2]">
                   {slide.title}
                 </h1>
               )}
               {slide.description && (
-                <p className="mt-1 line-clamp-2 max-w-2xl text-[12px] font-medium leading-relaxed text-white/90 [text-shadow:0_1px_6px_rgba(0,0,0,0.5)] sm:mt-2 sm:text-sm lg:line-clamp-3 lg:text-[15.5px]">
+                <p className="mt-1 line-clamp-2 text-[11.5px] font-medium leading-relaxed text-slate-200/95 sm:mt-1.5 sm:text-[13.5px] lg:text-[15px]">
                   {slide.description}
                 </p>
               )}
               {isRealSlide && (
-                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#d4af57] [text-shadow:0_1px_4px_rgba(0,0,0,0.5)] sm:mt-2.5 sm:text-xs">
+                <span className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-[#d4af57] sm:mt-2 sm:text-xs">
                   Read news
                   <LuArrowRight className="h-3.5 w-3.5 transition-transform group-hover/carousel:translate-x-1" aria-hidden="true" />
                 </span>
